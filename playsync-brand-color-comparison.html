@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Interactive PlaySync brand color comparison template" />
+  <title>PlaySync Brand Color Comparison</title>
+  <style>
+    :root {
+      --page-bg: #eef3f8;
+      --page-surface: #ffffff;
+      --page-text: #101828;
+      --page-muted: #667085;
+      --page-border: #d9e2ec;
+      --page-shadow: 0 20px 55px rgba(16, 24, 40, 0.10);
+      --radius-xl: 28px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--page-text);
+      background:
+        radial-gradient(circle at top left, rgba(0, 102, 255, 0.10), transparent 28rem),
+        radial-gradient(circle at top right, rgba(109, 93, 251, 0.10), transparent 30rem),
+        var(--page-bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Arial, "Noto Sans Bengali", sans-serif;
+      line-height: 1.55;
+    }
+
+    button, input, select { font: inherit; }
+
+    button { cursor: pointer; }
+
+    a { color: inherit; }
+
+    .shell {
+      width: min(1440px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 72px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 22px;
+      padding: 14px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 14px 35px rgba(16, 24, 40, 0.08);
+      position: sticky;
+      top: 12px;
+      z-index: 50;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      color: white;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      background: linear-gradient(135deg, #0ea5a5, #6d5dfb);
+      box-shadow: 0 12px 26px rgba(14, 165, 165, 0.24);
+    }
+
+    .brand-lockup strong {
+      display: block;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-lockup span {
+      color: var(--page-muted);
+      font-size: 0.8rem;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .utility-btn {
+      border: 1px solid var(--page-border);
+      color: var(--page-text);
+      background: white;
+      border-radius: 999px;
+      padding: 9px 14px;
+      font-weight: 750;
+      transition: 160ms ease;
+    }
+
+    .utility-btn:hover {
+      transform: translateY(-1px);
+      border-color: #98a2b3;
+    }
+
+    .hero {
+      overflow: hidden;
+      border-radius: var(--radius-xl);
+      color: white;
+      background:
+        linear-gradient(120deg, rgba(9, 12, 24, 0.92), rgba(20, 42, 53, 0.88)),
+        linear-gradient(135deg, #0066ff, #6d5dfb 50%, #ff6f61);
+      box-shadow: var(--page-shadow);
+      position: relative;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 380px;
+      height: 380px;
+      right: -120px;
+      bottom: -180px;
+      border-radius: 50%;
+      border: 60px solid rgba(255,255,255,.08);
+    }
+
+    .hero-inner {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 30px;
+      align-items: center;
+      padding: 54px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      width: fit-content;
+      padding: 7px 11px;
+      border: 1px solid rgba(255,255,255,.24);
+      border-radius: 999px;
+      background: rgba(255,255,255,.08);
+      font-size: .78rem;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff5470;
+      box-shadow: 0 0 0 7px rgba(255, 84, 112, .16);
+    }
+
+    .hero h1 {
+      margin: 18px 0 14px;
+      max-width: 860px;
+      font-size: clamp(2.5rem, 7vw, 5.7rem);
+      line-height: .94;
+      letter-spacing: -.065em;
+    }
+
+    .hero p {
+      max-width: 740px;
+      margin: 0;
+      color: rgba(255,255,255,.76);
+      font-size: clamp(1rem, 1.6vw, 1.18rem);
+    }
+
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .hero-pills span {
+      padding: 9px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.10);
+      border: 1px solid rgba(255,255,255,.12);
+      color: rgba(255,255,255,.9);
+      font-size: .85rem;
+      font-weight: 700;
+    }
+
+    .hero-scoreboard {
+      border: 1px solid rgba(255,255,255,.15);
+      border-radius: 22px;
+      background: rgba(0,0,0,.22);
+      backdrop-filter: blur(15px);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+      padding: 18px;
+    }
+
+    .hero-scoreboard .live-row,
+    .scorebar .live-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 999px;
+      background: #e01640;
+      color: white;
+      padding: 6px 10px;
+      font-size: .72rem;
+      font-weight: 900;
+      letter-spacing: .08em;
+    }
+
+    .hero-match {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 16px;
+      align-items: center;
+      margin: 26px 0;
+    }
+
+    .hero-team {
+      text-align: center;
+      font-weight: 850;
+    }
+
+    .hero-team-badge {
+      width: 70px;
+      height: 70px;
+      margin: 0 auto 10px;
+      display: grid;
+      place-items: center;
+      border-radius: 20px;
+      background: rgba(255,255,255,.10);
+      border: 1px solid rgba(255,255,255,.12);
+      font-size: 1.5rem;
+    }
+
+    .hero-score {
+      font-size: 2.5rem;
+      font-weight: 950;
+      letter-spacing: -.06em;
+    }
+
+    .hero-overs {
+      text-align: center;
+      color: rgba(255,255,255,.65);
+      font-size: .8rem;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 24px;
+      margin: 58px 0 20px;
+    }
+
+    .section-heading h2 {
+      margin: 0;
+      font-size: clamp(1.9rem, 4vw, 3rem);
+      letter-spacing: -.045em;
+    }
+
+    .section-heading p {
+      max-width: 670px;
+      margin: 7px 0 0;
+      color: var(--page-muted);
+    }
+
+    .comparison-note {
+      min-width: 240px;
+      padding: 14px 16px;
+      border: 1px dashed #98a2b3;
+      border-radius: 15px;
+      color: #475467;
+      background: rgba(255,255,255,.55);
+      font-size: .86rem;
+    }
+
+    .direction-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .direction-card {
+      --primary: #0066ff;
+      --primary-safe: #0052cc;
+      --secondary: #ff6b1a;
+      --accent: #fdb022;
+      --dark: #0b0f1a;
+      --light: #f5f7fb;
+      --surface: #ffffff;
+      --surface-dark: #141a2a;
+      --text: #0f1729;
+      --muted: #5b6472;
+      --border: #e4e8f0;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --live: #ff2d55;
+      --live-safe: #e0193f;
+      --gradient: linear-gradient(135deg, #0066ff, #ff6b1a);
+
+      overflow: hidden;
+      border-radius: 24px;
+      border: 1px solid var(--page-border);
+      background: white;
+      box-shadow: 0 14px 34px rgba(16, 24, 40, .07);
+      transition: transform .2s ease, box-shadow .2s ease, outline .2s ease;
+      position: relative;
+    }
+
+    .direction-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 24px 56px rgba(16, 24, 40, .12);
+    }
+
+    .direction-card.selected {
+      outline: 4px solid color-mix(in srgb, var(--primary) 38%, white);
+      box-shadow: 0 28px 68px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+
+    .direction-card.broadcast {
+      --primary: #2e3192;
+      --primary-safe: #2e3192;
+      --secondary: #c9a227;
+      --accent: #00c2d1;
+      --dark: #0a0b14;
+      --light: #fafafc;
+      --surface: #ffffff;
+      --surface-dark: #15172a;
+      --text: #0d0e1a;
+      --muted: #6b6e85;
+      --border: #e6e6ee;
+      --success: #2fae60;
+      --warning: #e0a526;
+      --error: #e23d50;
+      --live: #ff3860;
+      --live-safe: #d92850;
+      --gradient: linear-gradient(120deg, #2e3192, #00c2d1);
+    }
+
+    .direction-card.universal {
+      --primary: #0ea5a5;
+      --primary-safe: #0a8484;
+      --secondary: #6d5dfb;
+      --accent: #ff6f61;
+      --dark: #0b1414;
+      --light: #f6fbfb;
+      --surface: #ffffff;
+      --surface-dark: #101c1c;
+      --text: #0b1a1a;
+      --muted: #5a6b6b;
+      --border: #e1eded;
+      --success: #22b07d;
+      --warning: #f2a93c;
+      --error: #e5484d;
+      --live: #ff3b5c;
+      --live-safe: #e01640;
+      --gradient: linear-gradient(135deg, #0ea5a5, #6d5dfb);
+    }
+
+    .direction-hero {
+      color: white;
+      background: var(--gradient);
+      padding: 24px;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      isolation: isolate;
+    }
+
+    .direction-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, transparent, rgba(0,0,0,.18));
+      z-index: -1;
+    }
+
+    .direction-index {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.18);
+      font-weight: 950;
+    }
+
+    .direction-hero h3 {
+      margin: 24px 0 6px;
+      font-size: 2rem;
+      letter-spacing: -.04em;
+    }
+
+    .direction-hero p {
+      margin: 0;
+      color: rgba(255,255,255,.82);
+      font-size: .92rem;
+    }
+
+    .direction-meta {
+      padding: 20px;
+    }
+
+    .concept {
+      color: var(--page-muted);
+      font-size: .9rem;
+      min-height: 88px;
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .swatch {
+      min-height: 76px;
+      border-radius: 14px;
+      padding: 9px;
+      display: flex;
+      align-items: flex-end;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
+    }
+
+    .swatch span {
+      width: 100%;
+      color: white;
+      text-shadow: 0 1px 4px rgba(0,0,0,.4);
+      font-size: .72rem;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+
+    .recommend-badge {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 3;
+      padding: 7px 10px;
+      border-radius: 999px;
+      color: #0b1a1a;
+      background: #ffffff;
+      border: 1px solid rgba(255,255,255,.45);
+      box-shadow: 0 8px 22px rgba(0,0,0,.16);
+      font-size: .68rem;
+      font-weight: 950;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .token-details {
+      margin: 16px 0 18px;
+      border: 1px solid #e6edf5;
+      border-radius: 14px;
+      background: #fbfcfe;
+      overflow: hidden;
+    }
+
+    .token-details summary {
+      padding: 12px 13px;
+      list-style: none;
+      cursor: pointer;
+      font-size: .82rem;
+      font-weight: 850;
+      color: #344054;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .token-details summary::-webkit-details-marker { display: none; }
+
+    .token-details summary::after {
+      content: "+";
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      color: white;
+      background: var(--primary-safe);
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    .token-details[open] summary::after { content: "−"; }
+
+    .token-list {
+      display: grid;
+      gap: 1px;
+      padding: 1px;
+      background: #e6edf5;
+    }
+
+    .token-row {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 9px;
+      align-items: center;
+      padding: 9px 10px;
+      background: white;
+      font-size: .73rem;
+    }
+
+    .token-color {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      border: 1px solid rgba(16,24,40,.12);
+    }
+
+    .token-row strong { color: #344054; }
+    .token-row code {
+      color: #667085;
+      font-size: .7rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .contrast-note {
+      padding: 11px 12px;
+      color: #667085;
+      background: #f8fafc;
+      border-top: 1px solid #e6edf5;
+      font-size: .72rem;
+    }
+
+    .pros-cons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .mini-box {
+      padding: 12px;
+      border-radius: 13px;
+      background: #f8fafc;
+      border: 1px solid #e6edf5;
+    }
+
+    .mini-box strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: .78rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+
+    .mini-box span {
+      color: #667085;
+      font-size: .78rem;
+    }
+
+    .select-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 13px;
+      padding: 12px 14px;
+      color: white;
+      background: var(--primary-safe);
+      font-weight: 850;
+      transition: 160ms ease;
+    }
+
+    .select-btn:hover { filter: brightness(.96); transform: translateY(-1px); }
+
+    .preview-layout {
+      display: grid;
+      grid-template-columns: 230px minmax(0,1fr);
+      min-height: 560px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--page-border);
+      background: white;
+      box-shadow: var(--page-shadow);
+    }
+
+    .preview-sidebar {
+      padding: 22px 16px;
+      color: #eaf6f6;
+      background: var(--dark);
+      border-right: 1px solid rgba(255,255,255,.07);
+    }
+
+    .preview-brand {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 28px;
+      font-weight: 900;
+    }
+
+    .preview-brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: var(--gradient);
+      color: white;
+    }
+
+    .preview-nav {
+      display: grid;
+      gap: 7px;
+    }
+
+    .preview-nav div {
+      padding: 10px 12px;
+      border-radius: 11px;
+      color: rgba(255,255,255,.62);
+      font-size: .85rem;
+      font-weight: 700;
+    }
+
+    .preview-nav .active {
+      color: white;
+      background: var(--primary-safe);
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+
+    .preview-main {
+      padding: 24px;
+      background: var(--light);
+      color: var(--text);
+    }
+
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .preview-title h3 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: -.035em;
+    }
+
+    .preview-title p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: .84rem;
+    }
+
+    .cta {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 14px;
+      color: white;
+      background: var(--primary-safe);
+      font-weight: 850;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      padding: 15px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--surface);
+    }
+
+    .stat-card span {
+      display: block;
+      color: var(--muted);
+      font-size: .75rem;
+      margin-bottom: 7px;
+    }
+
+    .stat-card strong {
+      font-size: 1.5rem;
+      letter-spacing: -.04em;
+    }
+
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      padding: 17px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-header h4 {
+      margin: 0;
+      font-size: .95rem;
+    }
+
+    .mini-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: white;
+      background: var(--live-safe);
+      padding: 5px 8px;
+      border-radius: 999px;
+      font-size: .66rem;
+      font-weight: 900;
+    }
+
+    .match-card {
+      border-radius: 16px;
+      background: var(--dark);
+      color: white;
+      padding: 16px;
+    }
+
+    .match-teams {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+      margin-top: 18px;
+    }
+
+    .team-badge {
+      width: 43px;
+      height: 43px;
+      margin: auto;
+      display: grid;
+      place-items: center;
+      border-radius: 13px;
+      background: color-mix(in srgb, var(--primary) 34%, transparent);
+      border: 1px solid color-mix(in srgb, var(--primary) 60%, white);
+      font-weight: 950;
+    }
+
+    .score-large {
+      font-size: 1.65rem;
+      font-weight: 950;
+      letter-spacing: -.05em;
+    }
+
+    .fixtures {
+      display: grid;
+      gap: 10px;
+    }
+
+    .fixture-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 11px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--primary) 5%, white);
+      border: 1px solid var(--border);
+      font-size: .8rem;
+    }
+
+    .fixture-row strong { display: block; }
+    .fixture-row small { color: var(--muted); }
+
+    .preview-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .palette-chip {
+      border: 1px solid var(--page-border);
+      border-radius: 999px;
+      padding: 8px 12px;
+      background: white;
+      font-weight: 800;
+    }
+
+    .palette-chip.active {
+      color: white;
+      background: #101828;
+      border-color: #101828;
+    }
+
+    .demo-grid {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 22px;
+    }
+
+    .demo-card {
+      border-radius: 24px;
+      border: 1px solid var(--page-border);
+      background: white;
+      padding: 22px;
+      box-shadow: 0 14px 34px rgba(16,24,40,.07);
+    }
+
+    .demo-card h3 {
+      margin-top: 0;
+      letter-spacing: -.03em;
+    }
+
+    .scorer-screen {
+      border-radius: 20px;
+      padding: 18px;
+      background: var(--light);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .scorer-score {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--dark);
+      color: white;
+      margin-bottom: 16px;
+    }
+
+    .scorer-score strong {
+      font-size: 2rem;
+      letter-spacing: -.055em;
+    }
+
+    .score-buttons {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 10px;
+    }
+
+    .score-button {
+      min-height: 54px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: white;
+      color: var(--text);
+      font-weight: 900;
+    }
+
+    .score-button.boundary { background: var(--secondary); color: white; border-color: transparent; }
+    .score-button.six { background: var(--accent); color: #101828; border-color: transparent; }
+    .score-button.wicket { background: var(--error); color: white; border-color: transparent; }
+    .score-button.extra { background: var(--warning); color: #101828; border-color: transparent; }
+
+    .obs-stage {
+      min-height: 360px;
+      border-radius: 20px;
+      padding: 22px;
+      background:
+        linear-gradient(120deg, rgba(0,0,0,.2), rgba(0,0,0,.55)),
+        repeating-linear-gradient(45deg, #334155 0 22px, #263546 22px 44px);
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .scorebar {
+      width: 100%;
+      border-radius: 14px;
+      color: white;
+      background: color-mix(in srgb, var(--dark) 88%, transparent);
+      border: 1px solid color-mix(in srgb, var(--primary) 30%, white);
+      box-shadow: 0 14px 34px rgba(0,0,0,.35);
+      overflow: hidden;
+    }
+
+    .scorebar-accent {
+      height: 5px;
+      background: var(--primary);
+    }
+
+    .scorebar-body {
+      display: grid;
+      grid-template-columns: 1.15fr auto .85fr;
+      gap: 12px;
+      align-items: center;
+      padding: 13px 16px;
+    }
+
+    .scorebar-score {
+      font-size: 1.6rem;
+      font-weight: 950;
+      letter-spacing: -.05em;
+    }
+
+    .scorebar-meta {
+      color: rgba(255,255,255,.65);
+      font-size: .72rem;
+      text-align: right;
+    }
+
+    .event-palette {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 12px;
+    }
+
+    .event-chip {
+      min-height: 82px;
+      border-radius: 16px;
+      padding: 12px;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+    }
+
+    .event-chip small {
+      color: rgba(255,255,255,.72);
+    }
+
+    .decision-panel {
+      margin-top: 28px;
+      border-radius: 24px;
+      padding: 28px;
+      color: white;
+      background:
+        linear-gradient(135deg, rgba(14,165,165,.95), rgba(109,93,251,.95)),
+        #0b1414;
+      box-shadow: var(--page-shadow);
+    }
+
+    .decision-panel h3 {
+      margin: 0 0 8px;
+      font-size: 1.8rem;
+      letter-spacing: -.04em;
+    }
+
+    .decision-output {
+      margin-top: 16px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.10);
+      border: 1px solid rgba(255,255,255,.16);
+    }
+
+    .decision-output strong { font-size: 1.05rem; }
+    .decision-output span { color: rgba(255,255,255,.72); font-size: .82rem; }
+
+    .footer {
+      margin-top: 34px;
+      text-align: center;
+      color: var(--page-muted);
+      font-size: .84rem;
+    }
+
+    body.compact .concept,
+    body.compact .pros-cons,
+    body.compact .direction-hero p {
+      display: none;
+    }
+
+    body.compact .direction-hero { min-height: 150px; }
+    body.compact .direction-meta { padding: 16px; }
+
+    .dark-preview .preview-main,
+    .dark-preview .scorer-screen {
+      background: var(--dark);
+      color: #f4f7fa;
+    }
+
+    .dark-preview .stat-card,
+    .dark-preview .panel,
+    .dark-preview .fixture-row,
+    .dark-preview .scorer-screen {
+      background: var(--surface-dark);
+      color: #f4f7fa;
+      border-color: color-mix(in srgb, var(--border) 24%, #ffffff);
+    }
+
+    .dark-preview .preview-title p,
+    .dark-preview .stat-card span,
+    .dark-preview .fixture-row small {
+      color: #aab4c4;
+    }
+
+    .dark-preview .score-button {
+      background: color-mix(in srgb, var(--surface-dark) 76%, #ffffff);
+      color: white;
+      border-color: rgba(255,255,255,.12);
+    }
+
+    @media (max-width: 1100px) {
+      .direction-grid,
+      .hero-inner,
+      .demo-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .direction-grid { max-width: 780px; margin: auto; }
+      .hero-scoreboard { max-width: 560px; }
+    }
+
+    @media (max-width: 800px) {
+      .shell { width: min(100% - 18px, 1440px); padding-top: 10px; }
+      .topbar { top: 7px; align-items: flex-start; }
+      .brand-lockup span { display: none; }
+      .hero-inner { padding: 30px 22px; }
+      .preview-layout { grid-template-columns: 1fr; }
+      .preview-sidebar { display: none; }
+      .stats { grid-template-columns: repeat(2,1fr); }
+      .dashboard-grid { grid-template-columns: 1fr; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      .comparison-note { width: 100%; }
+      .event-palette { grid-template-columns: repeat(2,1fr); }
+    }
+
+    @media (max-width: 520px) {
+      .topbar { position: static; }
+      .top-actions { width: 100%; justify-content: stretch; }
+      .top-actions .utility-btn { flex: 1; }
+      .topbar { flex-direction: column; }
+      .hero-match { grid-template-columns: 1fr; }
+      .hero-score { order: -1; }
+      .pros-cons { grid-template-columns: 1fr; }
+      .swatches { grid-template-columns: repeat(2,1fr); }
+      .preview-main { padding: 15px; }
+      .preview-header { align-items: flex-start; flex-direction: column; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .score-buttons { grid-template-columns: repeat(3,1fr); }
+      .scorebar-body { grid-template-columns: 1fr auto; }
+      .scorebar-meta { grid-column: 1/-1; text-align: left; }
+      .event-palette { grid-template-columns: 1fr 1fr; }
+      .decision-output { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark">PS</div>
+        <div>
+          <strong>PlaySync Brand Lab</strong>
+          <span>Interactive color direction comparison</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="utility-btn" id="themeToggle">Dark previews</button>
+        <button class="utility-btn" id="compactToggle">Compact cards</button>
+        <button class="utility-btn" id="resetChoice">Reset choice</button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-inner">
+        <div>
+          <span class="eyebrow"><span class="pulse-dot"></span> Realtime sports platform</span>
+          <h1>Choose the color system that feels most like PlaySync.</h1>
+          <p>
+            Compare three complete visual directions across product UI, scoring controls, live-status states
+            and OBS broadcast graphics. Select one after seeing how it behaves in realistic screens.
+          </p>
+          <div class="hero-pills">
+            <span>Cricket</span>
+            <span>Football</span>
+            <span>Tournaments</span>
+            <span>Live scoring</span>
+            <span>OBS overlays</span>
+          </div>
+        </div>
+
+        <div class="hero-scoreboard">
+          <div class="live-row">
+            <strong>Dhaka Community T10</strong>
+            <span class="live-pill"><span class="pulse-dot" style="box-shadow:none;width:6px;height:6px;background:white"></span> LIVE</span>
+          </div>
+          <div class="hero-match">
+            <div class="hero-team">
+              <div class="hero-team-badge">TF</div>
+              Thunder
+            </div>
+            <div>
+              <div class="hero-score">96/3</div>
+              <div class="hero-overs">8.4 overs</div>
+            </div>
+            <div class="hero-team">
+              <div class="hero-team-badge">KF</div>
+              Kings
+            </div>
+          </div>
+          <div style="color:rgba(255,255,255,.66);font-size:.82rem;text-align:center">
+            Need 25 runs from 8 balls · Current RR 11.07
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <div>
+          <h2>Three brand directions</h2>
+          <p>
+            Each option includes a primary, secondary and accent color, plus dark/light surfaces,
+            semantic status colors, strengths and trade-offs.
+          </p>
+        </div>
+        <div class="comparison-note">
+          Tip: select a palette first, then use the preview controls below to inspect it across dashboard,
+          scorer and broadcast screens.
+        </div>
+      </div>
+
+      <div class="direction-grid">
+        <article class="direction-card pulse" data-palette="pulse">
+          <div class="direction-hero">
+            <div class="direction-index">01</div>
+            <div>
+              <h3>Pulse</h3>
+              <p>Energetic Sports Technology</p>
+            </div>
+          </div>
+          <div class="direction-meta">
+            <p class="concept">
+              A kinetic blue-and-orange system that feels fast, technical and energetic. Best for bold marketing,
+              app icons and a highly recognizable startup-sports feel.
+            </p>
+            <div class="swatches">
+              <div class="swatch" style="background:#0066FF"><span>#0066FF<br>Primary</span></div>
+              <div class="swatch" style="background:#FF6B1A"><span>#FF6B1A<br>Secondary</span></div>
+              <div class="swatch" style="background:#FDB022"><span>#FDB022<br>Accent</span></div>
+              <div class="swatch" style="background:#0B0F1A"><span>#0B0F1A<br>Dark</span></div>
+              <div class="swatch" style="background:#22C55E"><span>#22C55E<br>Success</span></div>
+              <div class="swatch" style="background:#E0193F"><span>#E0193F<br>Live</span></div>
+            </div>
+
+            <details class="token-details">
+              <summary>View complete Pulse palette</summary>
+              <div class="token-list">
+                <div class="token-row"><span class="token-color" style="background:#0066FF"></span><strong>Primary</strong><code>#0066FF</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FF6B1A"></span><strong>Secondary</strong><code>#FF6B1A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FDB022"></span><strong>Accent / Action</strong><code>#FDB022</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0B0F1A"></span><strong>Dark background</strong><code>#0B0F1A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#F5F7FB"></span><strong>Light background</strong><code>#F5F7FB</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FFFFFF"></span><strong>Light surface</strong><code>#FFFFFF</code></div>
+                <div class="token-row"><span class="token-color" style="background:#141A2A"></span><strong>Dark surface</strong><code>#141A2A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0F1729"></span><strong>Primary text</strong><code>#0F1729</code></div>
+                <div class="token-row"><span class="token-color" style="background:#5B6472"></span><strong>Secondary text</strong><code>#5B6472</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E4E8F0"></span><strong>Border</strong><code>#E4E8F0</code></div>
+                <div class="token-row"><span class="token-color" style="background:#22C55E"></span><strong>Success</strong><code>#22C55E</code></div>
+                <div class="token-row"><span class="token-color" style="background:#F59E0B"></span><strong>Warning</strong><code>#F59E0B</code></div>
+                <div class="token-row"><span class="token-color" style="background:#EF4444"></span><strong>Error</strong><code>#EF4444</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E0193F"></span><strong>Live button-safe</strong><code>#E0193F</code></div>
+              </div>
+              <div class="contrast-note">Use #0052CC for primary filled buttons and #E0193F for solid live-status controls with white text.</div>
+            </details>
+            <div class="pros-cons">
+              <div class="mini-box">
+                <strong>Strength</strong>
+                <span>Sporty, vibrant, strong app-icon presence.</span>
+              </div>
+              <div class="mini-box">
+                <strong>Trade-off</strong>
+                <span>More common and visually louder in dense dashboards.</span>
+              </div>
+            </div>
+            <button class="select-btn">Select Pulse</button>
+          </div>
+        </article>
+
+        <article class="direction-card broadcast" data-palette="broadcast">
+          <div class="direction-hero">
+            <div class="direction-index">02</div>
+            <div>
+              <h3>Broadcast</h3>
+              <p>Premium Broadcast Platform</p>
+            </div>
+          </div>
+          <div class="direction-meta">
+            <p class="concept">
+              A deep indigo, champagne-gold and cyan control-room palette. Best for broadcasters, agencies and
+              premium paid tournament packages.
+            </p>
+            <div class="swatches">
+              <div class="swatch" style="background:#2E3192"><span>#2E3192<br>Primary</span></div>
+              <div class="swatch" style="background:#C9A227"><span style="color:#101828;text-shadow:none">#C9A227<br>Secondary</span></div>
+              <div class="swatch" style="background:#00C2D1"><span style="color:#101828;text-shadow:none">#00C2D1<br>Accent</span></div>
+              <div class="swatch" style="background:#0A0B14"><span>#0A0B14<br>Dark</span></div>
+              <div class="swatch" style="background:#2FAE60"><span>#2FAE60<br>Success</span></div>
+              <div class="swatch" style="background:#D92850"><span>#D92850<br>Live</span></div>
+            </div>
+
+            <details class="token-details">
+              <summary>View complete Broadcast palette</summary>
+              <div class="token-list">
+                <div class="token-row"><span class="token-color" style="background:#2E3192"></span><strong>Primary</strong><code>#2E3192</code></div>
+                <div class="token-row"><span class="token-color" style="background:#C9A227"></span><strong>Secondary / Gold</strong><code>#C9A227</code></div>
+                <div class="token-row"><span class="token-color" style="background:#00C2D1"></span><strong>Accent / Signal</strong><code>#00C2D1</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0A0B14"></span><strong>Dark background</strong><code>#0A0B14</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FAFAFC"></span><strong>Light background</strong><code>#FAFAFC</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FFFFFF"></span><strong>Light surface</strong><code>#FFFFFF</code></div>
+                <div class="token-row"><span class="token-color" style="background:#15172A"></span><strong>Dark surface</strong><code>#15172A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0D0E1A"></span><strong>Primary text</strong><code>#0D0E1A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#6B6E85"></span><strong>Secondary text</strong><code>#6B6E85</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E6E6EE"></span><strong>Border</strong><code>#E6E6EE</code></div>
+                <div class="token-row"><span class="token-color" style="background:#2FAE60"></span><strong>Success</strong><code>#2FAE60</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E0A526"></span><strong>Warning</strong><code>#E0A526</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E23D50"></span><strong>Error</strong><code>#E23D50</code></div>
+                <div class="token-row"><span class="token-color" style="background:#D92850"></span><strong>Live button-safe</strong><code>#D92850</code></div>
+              </div>
+              <div class="contrast-note">Gold works best with dark text. Use indigo for standard secondary filled buttons and #D92850 for solid live controls.</div>
+            </details>
+            <div class="pros-cons">
+              <div class="mini-box">
+                <strong>Strength</strong>
+                <span>Premium, restrained and enterprise-ready.</span>
+              </div>
+              <div class="mini-box">
+                <strong>Trade-off</strong>
+                <span>Can feel formal for school and community users.</span>
+              </div>
+            </div>
+            <button class="select-btn">Select Broadcast</button>
+          </div>
+        </article>
+
+        <article class="direction-card universal" data-palette="universal">
+          <span class="recommend-badge">Recommended</span>
+          <div class="direction-hero">
+            <div class="direction-index">03</div>
+            <div>
+              <h3>Universal Court</h3>
+              <p>Modern Global Multi-Sport</p>
+            </div>
+          </div>
+          <div class="direction-meta">
+            <p class="concept">
+              A future-ready teal, violet and coral system. It is sport-neutral, approachable and scalable for
+              cricket, football, hockey, basketball and more.
+            </p>
+            <div class="swatches">
+              <div class="swatch" style="background:#0EA5A5"><span>#0EA5A5<br>Primary</span></div>
+              <div class="swatch" style="background:#6D5DFB"><span>#6D5DFB<br>Secondary</span></div>
+              <div class="swatch" style="background:#FF6F61"><span style="color:#101828;text-shadow:none">#FF6F61<br>Accent</span></div>
+              <div class="swatch" style="background:#0B1414"><span>#0B1414<br>Dark</span></div>
+              <div class="swatch" style="background:#22B07D"><span>#22B07D<br>Success</span></div>
+              <div class="swatch" style="background:#E01640"><span>#E01640<br>Live</span></div>
+            </div>
+
+            <details class="token-details">
+              <summary>View complete Universal Court palette</summary>
+              <div class="token-list">
+                <div class="token-row"><span class="token-color" style="background:#0EA5A5"></span><strong>Primary</strong><code>#0EA5A5</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0A8484"></span><strong>Primary button-safe</strong><code>#0A8484</code></div>
+                <div class="token-row"><span class="token-color" style="background:#6D5DFB"></span><strong>Secondary</strong><code>#6D5DFB</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FF6F61"></span><strong>Accent / Action</strong><code>#FF6F61</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0B1414"></span><strong>Dark background</strong><code>#0B1414</code></div>
+                <div class="token-row"><span class="token-color" style="background:#F6FBFB"></span><strong>Light background</strong><code>#F6FBFB</code></div>
+                <div class="token-row"><span class="token-color" style="background:#FFFFFF"></span><strong>Light surface</strong><code>#FFFFFF</code></div>
+                <div class="token-row"><span class="token-color" style="background:#101C1C"></span><strong>Dark surface</strong><code>#101C1C</code></div>
+                <div class="token-row"><span class="token-color" style="background:#0B1A1A"></span><strong>Primary text</strong><code>#0B1A1A</code></div>
+                <div class="token-row"><span class="token-color" style="background:#5A6B6B"></span><strong>Secondary text</strong><code>#5A6B6B</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E1EDED"></span><strong>Border</strong><code>#E1EDED</code></div>
+                <div class="token-row"><span class="token-color" style="background:#22B07D"></span><strong>Success</strong><code>#22B07D</code></div>
+                <div class="token-row"><span class="token-color" style="background:#F2A93C"></span><strong>Warning</strong><code>#F2A93C</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E5484D"></span><strong>Error</strong><code>#E5484D</code></div>
+                <div class="token-row"><span class="token-color" style="background:#E01640"></span><strong>Live button-safe</strong><code>#E01640</code></div>
+              </div>
+              <div class="contrast-note">Use #0A8484 instead of the vivid teal for normal-size white button text. Coral works best for icons, highlights or dark text.</div>
+            </details>
+            <div class="pros-cons">
+              <div class="mini-box">
+                <strong>Strength</strong>
+                <span>Multi-sport, distinctive and broadly approachable.</span>
+              </div>
+              <div class="mini-box">
+                <strong>Trade-off</strong>
+                <span>Needs violet/coral support to avoid generic SaaS teal.</span>
+              </div>
+            </div>
+            <button class="select-btn">Select Universal Court</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <div>
+          <h2>Dashboard preview</h2>
+          <p>Switch the palette and check the sidebar, cards, active states, live badge and tournament data.</p>
+        </div>
+      </div>
+
+      <div class="preview-controls">
+        <button class="palette-chip active" data-preview="pulse">Pulse</button>
+        <button class="palette-chip" data-preview="broadcast">Broadcast</button>
+        <button class="palette-chip" data-preview="universal">Universal Court</button>
+      </div>
+
+      <div id="productPreview" class="direction-card pulse preview-layout">
+        <aside class="preview-sidebar">
+          <div class="preview-brand">
+            <div class="preview-brand-logo">P</div>
+            PlaySync
+          </div>
+          <div class="preview-nav">
+            <div class="active">Overview</div>
+            <div>Tournaments</div>
+            <div>Live scoring</div>
+            <div>Teams & players</div>
+            <div>OBS overlays</div>
+            <div>Packages</div>
+            <div>Settings</div>
+          </div>
+        </aside>
+
+        <div class="preview-main">
+          <div class="preview-header">
+            <div class="preview-title">
+              <h3>Tournament overview</h3>
+              <p>Manage fixtures, scoring, teams and live broadcasts.</p>
+            </div>
+            <button class="cta">Create tournament</button>
+          </div>
+
+          <div class="stats">
+            <div class="stat-card"><span>Active tournaments</span><strong>06</strong></div>
+            <div class="stat-card"><span>Live matches</span><strong>03</strong></div>
+            <div class="stat-card"><span>Registered teams</span><strong>42</strong></div>
+            <div class="stat-card"><span>Total viewers</span><strong>18.4K</strong></div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h4>Live now</h4>
+                <span class="mini-live">LIVE</span>
+              </div>
+              <div class="match-card">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <strong>Dhaka Community T10</strong>
+                  <small style="color:rgba(255,255,255,.58)">Match 8</small>
+                </div>
+                <div class="match-teams">
+                  <div>
+                    <div class="team-badge">TH</div>
+                    <small>Thunder</small>
+                  </div>
+                  <div>
+                    <div class="score-large">96/3</div>
+                    <small style="color:rgba(255,255,255,.55)">8.4 overs</small>
+                  </div>
+                  <div>
+                    <div class="team-badge">KG</div>
+                    <small>Kings</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h4>Upcoming fixtures</h4>
+                <small style="color:var(--muted)">Today</small>
+              </div>
+              <div class="fixtures">
+                <div class="fixture-row">
+                  <div><strong>Falcons vs Warriors</strong><small>Football · Semi-final</small></div>
+                  <strong>6:30 PM</strong>
+                </div>
+                <div class="fixture-row">
+                  <div><strong>Strikers vs Riders</strong><small>Cricket · Match 9</small></div>
+                  <strong>8:00 PM</strong>
+                </div>
+                <div class="fixture-row">
+                  <div><strong>Tigers vs United</strong><small>Football · Group A</small></div>
+                  <strong>9:15 PM</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <div>
+          <h2>Real product examples</h2>
+          <p>See how the active palette works in the mobile scorer and OBS broadcast output.</p>
+        </div>
+      </div>
+
+      <div class="demo-grid">
+        <article class="demo-card">
+          <h3>Cricket scorer controls</h3>
+          <div id="scorerPreview" class="direction-card pulse scorer-screen">
+            <div class="scorer-score">
+              <div>
+                <small style="color:rgba(255,255,255,.62)">THUNDER XI</small>
+                <strong style="display:block">96/3</strong>
+              </div>
+              <div style="text-align:right">
+                <small style="color:rgba(255,255,255,.62)">OVER</small>
+                <strong style="display:block">8.4</strong>
+              </div>
+            </div>
+            <div class="score-buttons">
+              <button class="score-button">0</button>
+              <button class="score-button">1</button>
+              <button class="score-button">2</button>
+              <button class="score-button">3</button>
+              <button class="score-button boundary">FOUR</button>
+              <button class="score-button six">SIX</button>
+              <button class="score-button extra">WIDE</button>
+              <button class="score-button extra">NO BALL</button>
+              <button class="score-button wicket">WICKET</button>
+              <button class="score-button">UNDO</button>
+              <button class="score-button">BYE</button>
+              <button class="score-button">LEG BYE</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="demo-card">
+          <h3>OBS scorebar preview</h3>
+          <div class="obs-stage">
+            <div id="obsPreview" class="direction-card pulse scorebar">
+              <div class="scorebar-accent"></div>
+              <div class="scorebar-body">
+                <div>
+                  <div class="live-row">
+                    <strong>THUNDER XI</strong>
+                    <span class="mini-live">LIVE</span>
+                  </div>
+                  <small style="color:rgba(255,255,255,.60)">Dhaka Community T10</small>
+                </div>
+                <div class="scorebar-score">96/3</div>
+                <div class="scorebar-meta">8.4 overs<br>Need 25 from 8</div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <div>
+          <h2>Sports event colors</h2>
+          <p>Quick recognition colors for cricket and football actions in scoring screens and overlays.</p>
+        </div>
+      </div>
+
+      <div class="demo-grid">
+        <article class="demo-card">
+          <h3>Cricket events</h3>
+          <div class="event-palette">
+            <div class="event-chip" style="background:#5A6B6B"><strong>Dot ball</strong><small>Neutral</small></div>
+            <div class="event-chip" style="background:#0A8484"><strong>Runs</strong><small>Primary action</small></div>
+            <div class="event-chip" style="background:#6D5DFB"><strong>Four</strong><small>Boundary</small></div>
+            <div class="event-chip" style="background:#FF6F61;color:#101828"><strong>Six</strong><small style="color:#4a241f">Big moment</small></div>
+            <div class="event-chip" style="background:#F2A93C;color:#101828"><strong>Wide</strong><small style="color:#4d3410">Extra</small></div>
+            <div class="event-chip" style="background:#E0631F"><strong>No-ball</strong><small>Extra</small></div>
+            <div class="event-chip" style="background:#E5484D"><strong>Wicket</strong><small>Critical</small></div>
+            <div class="event-chip" style="background:#22B07D"><strong>Completed</strong><small>Success</small></div>
+          </div>
+        </article>
+
+        <article class="demo-card">
+          <h3>Football events</h3>
+          <div class="event-palette">
+            <div class="event-chip" style="background:#FF6F61;color:#101828"><strong>Goal</strong><small style="color:#4a241f">Celebration</small></div>
+            <div class="event-chip" style="background:#FACC15;color:#101828"><strong>Yellow card</strong><small style="color:#493d02">Caution</small></div>
+            <div class="event-chip" style="background:#E5484D"><strong>Red card</strong><small>Dismissal</small></div>
+            <div class="event-chip" style="background:#6D5DFB"><strong>Substitution</strong><small>Player change</small></div>
+            <div class="event-chip" style="background:#0EA5A5"><strong>VAR review</strong><small>Technology</small></div>
+            <div class="event-chip" style="background:#E0631F"><strong>Penalty</strong><small>Decisive</small></div>
+            <div class="event-chip" style="background:#5A6B6B"><strong>Half-time</strong><small>Break</small></div>
+            <div class="event-chip" style="background:#22B07D"><strong>Full-time</strong><small>Completed</small></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="decision-panel">
+      <h3>Your current choice</h3>
+      <p style="margin:0;color:rgba(255,255,255,.78)">
+        Select any direction above. Your choice is saved in this browser so you can reopen the file and continue comparing.
+      </p>
+      <div class="decision-output">
+        <div>
+          <strong id="selectedName">No palette selected yet</strong><br>
+          <span id="selectedReason">Review the dashboard, scorer and OBS examples before deciding.</span>
+        </div>
+        <button class="utility-btn" id="copyChoice">Copy choice</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      PlaySync Brand Color Comparison · Self-contained HTML template · No external libraries required
+    </footer>
+  </main>
+
+  <script>
+    const paletteInfo = {
+      pulse: {
+        name: "Pulse",
+        reason: "Energetic Sports Technology — bold, fast and highly sporty.",
+        className: "pulse"
+      },
+      broadcast: {
+        name: "Broadcast",
+        reason: "Premium Broadcast Platform — restrained, professional and broadcaster-focused.",
+        className: "broadcast"
+      },
+      universal: {
+        name: "Universal Court",
+        reason: "Modern Global Multi-Sport — scalable, approachable and future-ready.",
+        className: "universal"
+      }
+    };
+
+    const cards = [...document.querySelectorAll(".direction-card[data-palette]")];
+    const previewChips = [...document.querySelectorAll(".palette-chip")];
+    const productPreview = document.getElementById("productPreview");
+    const scorerPreview = document.getElementById("scorerPreview");
+    const obsPreview = document.getElementById("obsPreview");
+    const selectedName = document.getElementById("selectedName");
+    const selectedReason = document.getElementById("selectedReason");
+    const themeToggle = document.getElementById("themeToggle");
+    const compactToggle = document.getElementById("compactToggle");
+
+    function applyPreview(key) {
+      const keys = Object.keys(paletteInfo);
+      [productPreview, scorerPreview, obsPreview].forEach(el => {
+        keys.forEach(k => el.classList.remove(k));
+        el.classList.add(key);
+      });
+      previewChips.forEach(chip => {
+        chip.classList.toggle("active", chip.dataset.preview === key);
+      });
+    }
+
+    function selectPalette(key, save = true) {
+      cards.forEach(card => card.classList.toggle("selected", card.dataset.palette === key));
+      selectedName.textContent = paletteInfo[key].name;
+      selectedReason.textContent = paletteInfo[key].reason;
+      applyPreview(key);
+      if (save) localStorage.setItem("playsync-selected-palette", key);
+    }
+
+    cards.forEach(card => {
+      card.querySelector(".select-btn").addEventListener("click", () => {
+        selectPalette(card.dataset.palette);
+        document.querySelector(".decision-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    previewChips.forEach(chip => {
+      chip.addEventListener("click", () => applyPreview(chip.dataset.preview));
+    });
+
+    themeToggle.addEventListener("click", () => {
+      document.body.classList.toggle("dark-preview");
+      themeToggle.textContent = document.body.classList.contains("dark-preview")
+        ? "Light previews"
+        : "Dark previews";
+    });
+
+    compactToggle.addEventListener("click", () => {
+      document.body.classList.toggle("compact");
+      compactToggle.textContent = document.body.classList.contains("compact")
+        ? "Detailed cards"
+        : "Compact cards";
+    });
+
+    document.getElementById("resetChoice").addEventListener("click", () => {
+      localStorage.removeItem("playsync-selected-palette");
+      cards.forEach(card => card.classList.remove("selected"));
+      selectedName.textContent = "No palette selected yet";
+      selectedReason.textContent = "Review the dashboard, scorer and OBS examples before deciding.";
+      applyPreview("pulse");
+    });
+
+    document.getElementById("copyChoice").addEventListener("click", async () => {
+      const text = `${selectedName.textContent}: ${selectedReason.textContent}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById("copyChoice").textContent = "Copied";
+        setTimeout(() => document.getElementById("copyChoice").textContent = "Copy choice", 1300);
+      } catch (error) {
+        alert(text);
+      }
+    });
+
+    const saved = localStorage.getItem("playsync-selected-palette");
+    if (saved && paletteInfo[saved]) selectPalette(saved, false);
+    else applyPreview("pulse");
+  </script>
+</body>
+</html>

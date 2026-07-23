@@ -1,0 +1,9 @@
+node_modules
+.turbo
+.next
+dist
+coverage
+pnpm-lock.yaml
+MultiSport Tournament SaaS Development Playbook.docx
+playsync-brand-color-comparison.html
+**/next-env.d.ts

@@ -1,0 +1,132 @@
+@import 'tailwindcss';
+@import '@playsync/ui/styles.css';
+
+body {
+  background: var(--ps-bg);
+}
+
+.scorer-score-card {
+  display: grid;
+  grid-template-columns: 1.35fr 0.65fr;
+  gap: var(--ps-space-3);
+  margin-bottom: var(--ps-space-4);
+  padding: var(--ps-space-5);
+  color: white;
+  background: radial-gradient(circle at 80% 0%, rgb(109 93 251 / 75%), transparent 14rem), #0b1414;
+  border-radius: var(--ps-radius-xl);
+  box-shadow: var(--ps-shadow-md);
+}
+
+.scorer-score-card > div:last-child {
+  padding-left: var(--ps-space-4);
+  border-left: 1px solid rgb(255 255 255 / 15%);
+  text-align: right;
+}
+
+.scorer-score-card span,
+.scorer-score-card small,
+.scorer-context span {
+  display: block;
+  color: #a9bbbb;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.scorer-score-card strong {
+  display: block;
+  margin: var(--ps-space-2) 0;
+  font-size: clamp(2.2rem, 12vw, 4rem);
+  letter-spacing: -0.07em;
+  line-height: 1;
+}
+
+.scorer-context {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ps-space-3);
+  margin-bottom: var(--ps-space-4);
+}
+
+.scorer-context > div {
+  padding: var(--ps-space-4);
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.scorer-context strong {
+  display: block;
+  margin-top: var(--ps-space-1);
+  font-size: 0.85rem;
+}
+
+.scorer-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ps-space-3);
+}
+
+.scorer-action {
+  min-height: 4rem;
+  padding: var(--ps-space-2);
+  color: var(--ps-text);
+  background: var(--ps-surface-subtle);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+  font-size: 1rem;
+  font-weight: 900;
+  transition:
+    transform var(--ps-duration),
+    background var(--ps-duration);
+  touch-action: manipulation;
+}
+
+.scorer-action:active {
+  transform: scale(0.96);
+}
+
+.scorer-action--four {
+  color: white;
+  background: var(--ps-secondary);
+  border-color: transparent;
+}
+
+.scorer-action--six {
+  color: #32110d;
+  background: var(--ps-accent);
+  border-color: transparent;
+}
+
+.scorer-action--extra {
+  color: #3e2905;
+  background: var(--ps-warning);
+  border-color: transparent;
+}
+
+.scorer-action--wicket {
+  color: white;
+  background: var(--ps-danger);
+  border-color: transparent;
+}
+
+.scorer-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ps-space-3);
+  padding: var(--ps-space-4) 0;
+}
+
+.scorer-footer-actions p {
+  width: 100%;
+  margin: 0;
+  color: var(--ps-text-muted);
+  font-size: 0.8rem;
+}
+
+@media (min-width: 42rem) {
+  .scorer-action-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

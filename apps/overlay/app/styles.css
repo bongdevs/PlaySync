@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import '@playsync/ui/styles.css';
+
+:root,
+html,
+body {
+  background: transparent !important;
+}
+
+.obs-scorebar {
+  position: absolute;
+  right: 4vw;
+  bottom: 5vh;
+  left: 4vw;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  overflow: hidden;
+  color: white;
+  background: rgb(11 20 20 / 96%);
+  border-radius: 0.65rem;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 42%);
+}
+
+.obs-scorebar::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.35rem;
+  background: var(--ps-gradient);
+  content: '';
+}
+
+.obs-scorebar__brand {
+  display: grid;
+  min-width: 4rem;
+  place-items: center;
+  color: white;
+  background: var(--ps-gradient);
+  font-weight: 950;
+}
+
+.obs-scorebar__team,
+.obs-scorebar__score,
+.obs-scorebar__meta {
+  display: grid;
+  align-content: center;
+  padding: 0.75rem 1rem;
+}
+
+.obs-scorebar__team {
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.6rem;
+}
+
+.obs-scorebar__team small {
+  grid-column: 1 / -1;
+  color: #a9bbbb;
+}
+
+.obs-scorebar__score {
+  justify-items: end;
+  background: rgb(255 255 255 / 7%);
+}
+
+.obs-scorebar__score strong {
+  font-size: clamp(1.8rem, 4vw, 3.5rem);
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+
+.obs-scorebar__score span,
+.obs-scorebar__meta span {
+  color: #a9bbbb;
+  font-size: 0.7rem;
+}
+
+.obs-scorebar__meta {
+  display: none;
+  min-width: 10rem;
+}
+
+@media (min-width: 50rem) {
+  .obs-scorebar {
+    right: 8vw;
+    left: 8vw;
+    grid-template-columns: auto minmax(16rem, 1fr) auto auto;
+  }
+
+  .obs-scorebar__meta {
+    display: grid;
+  }
+}

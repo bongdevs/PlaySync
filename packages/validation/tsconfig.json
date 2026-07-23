@@ -1,0 +1,6 @@
+{
+  "extends": "@playsync/typescript-config/library.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": "src" },
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules", "**/*.test.ts"]
+}

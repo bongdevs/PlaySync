@@ -1,0 +1,35 @@
+{
+  "name": "playsync",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.4",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:generate": "pnpm --filter @playsync/database generate",
+    "db:migrate": "pnpm --filter @playsync/database migrate",
+    "db:studio": "pnpm --filter @playsync/database studio"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.2",
+    "@next/eslint-plugin-next": "16.2.11",
+    "@types/node": "24.10.1",
+    "eslint": "9.39.2",
+    "eslint-config-prettier": "10.1.8",
+    "globals": "16.5.0",
+    "prettier": "3.7.4",
+    "turbo": "2.10.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.50.1",
+    "vitest": "3.2.4"
+  }
+}

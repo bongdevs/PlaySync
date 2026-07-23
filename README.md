@@ -1,9 +1,8 @@
 # PlaySync
 
 PlaySync is a pnpm/Turborepo monorepo for a multi-tenant tournament, live-scoring, and
-OBS broadcast platform. Milestone 1 contains infrastructure, validated configuration,
-health surfaces, and package boundaries only. Authentication and sports business features
-are intentionally absent.
+OBS broadcast platform. Milestone 2 adds the Universal Court design system and seven
+application shells. Authentication and sports business features are intentionally absent.
 
 ## Workspace
 
@@ -18,7 +17,7 @@ are intentionally absent.
 
 Install:
 
-- Node.js `20.19+` (Node.js 22 LTS recommended)
+- Node.js `20.9+` (Node.js 22 LTS recommended)
 - Corepack/pnpm
 - Docker Desktop using Linux containers
 - Git
@@ -38,6 +37,11 @@ pnpm dev
 Open:
 
 - Web: <http://localhost:3000>
+- Design system: <http://localhost:3000/design-system>
+- Authentication shell: <http://localhost:3000/auth>
+- Organizer shell: <http://localhost:3000/dashboard>
+- Public tournament shell: <http://localhost:3000/tournaments/demo>
+- Super-admin shell: <http://localhost:3000/admin>
 - Scorer: <http://localhost:3001>
 - Overlay: <http://localhost:3002>
 - API health: <http://localhost:4000/health>
@@ -97,3 +101,18 @@ Frontend health pages display their validated identity and API endpoint.
 
 These are provider boundaries for later milestones; no email, storage, or billing feature is
 implemented yet.
+
+## Milestone 2 manual UI checks
+
+```powershell
+Set-Location D:\React\playsync
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+pnpm install
+pnpm dev
+```
+
+Open the routes listed above. Test the design-system light/dark switch and keyboard through all
+controls. At narrow widths, verify the dashboard sidebar opens from the menu button and the scorer
+controls remain touch-friendly. In OBS Studio, add `http://localhost:3002` as a Browser Source at
+1920 by 1080 and verify the canvas outside the scorebar is transparent. See
+`docs/DESIGN_SYSTEM.md` for the complete token, accessibility, and shell rules.
