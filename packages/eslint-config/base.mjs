@@ -32,9 +32,7 @@ export default [
         ...globals.node,
       },
       parserOptions: {
-        projectService: {
-          allowDefaultProject: ['src/*.test.ts'],
-        },
+        projectService: true,
         tsconfigRootDir: process.cwd(),
       },
     },

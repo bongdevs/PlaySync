@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { getApiConfig } from '@playsync/config';
+import cookieParser from 'cookie-parser';
 
 import { AppModule } from './app.module.js';
 
@@ -12,6 +13,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const logger = new Logger('Bootstrap');
 
+  app.use(cookieParser());
   app.enableCors({
     credentials: true,
     origin: config.allowedOrigins,

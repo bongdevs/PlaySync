@@ -5,6 +5,24 @@ body {
   background: var(--ps-bg);
 }
 
+.scorer-setup {
+  display: grid;
+  gap: var(--ps-space-2);
+}
+.scorer-setup input {
+  min-height: 3rem;
+  padding: 0 var(--ps-space-3);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+  background: var(--ps-surface);
+  color: var(--ps-text);
+}
+.scorer-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+}
+
 .scorer-score-card {
   display: grid;
   grid-template-columns: 1.35fr 0.65fr;

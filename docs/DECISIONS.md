@@ -42,7 +42,7 @@
 
 ## ADR-006: Append-oriented scoring events with rebuildable snapshots
 
-- **Status:** Accepted (target for Milestone 3+)
+- **Status:** Accepted; persistence contract implemented
 - **Date:** 2026-07-23
 - **Context:** Live score corrections, audit, offline retry, and sport evolution require traceable deterministic state.
 - **Decision:** Validate commands into ordered versioned events; snapshots/projections are rebuildable accelerators.
@@ -96,6 +96,9 @@
 - **Decision:** Pin Prisma/client 6.19.1 for Milestone 1 and review the major upgrade before Milestone 3 migrations.
 - **Consequences:** Client generation is stable now. The version decision must be revisited before a durable production schema makes migration cost higher.
 
+Milestone 3 review retained Prisma 6.19.1 to avoid changing the tested Node/toolchain baseline while
+introducing the first migration. A Prisma 7 upgrade remains a separately tested future decision.
+
 ## ADR-013: No real payment or cloud provider in the local milestone
 
 - **Status:** Accepted
@@ -127,3 +130,129 @@
 - **Context:** Storybook would add another compiler and dependency surface while PlaySync already has a Next.js application that consumes the workspace package.
 - **Decision:** Use `/design-system` as the component preview environment. It renders real package exports and documents light, dark, loading, empty, error, and disabled states.
 - **Consequences:** Preview behavior matches the web runtime and remains available from the single root development command. Isolated visual-regression tooling can be added later if the component/test volume justifies it.
+
+## ADR-017: UUID identity and direct tenant ownership
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Context:** Public identifiers must resist enumeration and tenant-safe queries must not depend on multi-hop inference.
+- **Decision:** Use PostgreSQL UUID primary keys and require direct `organizationId` on every tenant-owned record. Global identity/catalog records remain unscoped by design.
+- **Consequences:** Repository methods can require tenant scope and common queries are indexable. UUID locality is less compact than sequential keys but avoids exposing creation volume/order.
+
+## ADR-018: Soft deletion with restrictive historical foreign keys
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Context:** Sporting history, audit evidence, and future billing usage must survive ordinary record removal.
+- **Decision:** Add `deletedAt` to recoverable mutable records; never soft-delete immutable events/audits/outbox history; use restrictive foreign keys for historical aggregates.
+- **Consequences:** Application queries must explicitly exclude deleted rows where appropriate. Purge/anonymization requires a policy-aware workflow rather than broad cascades.
+
+## ADR-019: PostgreSQL transactional outbox
+
+- **Status:** Accepted and implemented at schema level
+- **Date:** 2026-07-23
+- **Context:** Realtime and background delivery must not race or outlive the database transaction that accepted a change.
+- **Decision:** Persist `OutboxEvent` beside domain changes with claim, retry, publication, and dead-letter state. PostgreSQL is delivery truth; Valkey is a downstream transport/coordination layer.
+- **Consequences:** Future workers must claim with safe concurrent locking and publish idempotently. Milestone 3 tests the storage contract but does not implement a publisher.
+
+## ADR-020: Cookie session with rotating opaque refresh credentials
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Use a short-lived signed access JWT in an HTTP-only cookie and an opaque refresh
+  credential whose SHA-256 digest is stored in `UserSession`. Each refresh creates a replacement
+  session and revokes the prior row atomically. Unsafe cookie requests require double-submit CSRF.
+- **Consequences:** Browsers do not expose credentials to JavaScript and device revocation is
+  immediate. Production must enable secure cookies and use a newly generated secret.
+
+## ADR-021: Seeded global roles with tenant membership assignments
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Seed the seven initial roles and granular permissions globally. Authorization
+  resolves permission joins through a membership query constrained by user and organization.
+  Active-organization cookie state is navigation context only, never authority.
+- **Consequences:** Tenant-defined roles can be added later without changing membership storage.
+  Cross-tenant misses return `404`, and organization services enforce the final-owner invariant.
+
+## ADR-022: Protocol-based local infrastructure adapters
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Use `MailProvider` with standard SMTP/Mailpit, `StorageProvider` with
+  `LocalStorageProvider`, and `PaymentProvider` with `FakePaymentProvider`.
+- **Consequences:** Local development stays free and production adapters can replace
+  infrastructure implementations without changing domain services.
+
+## ADR-023: Global public tournament slugs and explicit projections
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Tournament slugs are globally unique and reject reserved platform words. Public
+  reads are constructed from an explicit approved-field projection rather than serializing a
+  tenant model.
+- **Consequences:** Public URLs are stable without organization prefixes, and adding an internal
+  database field cannot accidentally expose it. Global uniqueness slightly reduces naming
+  availability.
+
+## ADR-024: Typed tournament core with bounded display extensions
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Lifecycle, visibility, language, ownership, dates, contacts, files, venues, and
+  assignments remain typed relational fields. Sponsor rows and public website preferences use
+  validated JSON extension fields. Tournament services stay independent of sport engines.
+- **Consequences:** Core constraints remain queryable and enforceable while display-only settings
+  can evolve. JSON schemas must remain validated and versioned as their scope expands.
+
+## ADR-025: Reusable participant records with tournament-scoped joins
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Teams and players belong to an organization and can be reused. Registration and
+  roster state belongs to a tournament-specific join, with explicit lock and approval fields.
+- **Consequences:** A player profile is not duplicated for every tournament, while historical
+  tournament membership remains recoverable and tenant-scoped.
+
+## ADR-026: Validated CSV import before writes
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Team/player imports require a preview validation pass before row creation. Exports
+  use an allowlisted field set and never include private player fields by default.
+- **Consequences:** Operators receive actionable row errors and imports avoid silent partial
+  corruption. Large imports remain bounded by the validated request size and can move to a worker.
+
+## ADR-027: Pure fixture generation package
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Pairing and conflict rules live in `packages/fixture-engine` with no Prisma, UI,
+  or infrastructure imports.
+- **Consequences:** Generation is deterministic and unit-testable; sport-specific modules can
+  later implement the same contract.
+
+## ADR-028: Explicit regeneration confirmation and manual preservation
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Regeneration requires an explicit confirmation flag and only soft-deletes
+  generated, non-manually-edited matches.
+- **Consequences:** Operators cannot accidentally destroy schedule changes and history remains
+  recoverable.
+
+## ADR-029: Cricket as an event-sourced pure package
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-23
+- **Decision:** Cricket commands and immutable events live in `packages/cricket-engine`; derived
+  scorecards are projections and never the source of truth.
+- **Consequences:** The same rules execute in API, offline scorer, tests, and replay workers.
+
+## ADR-030: Outbox-backed disposable realtime
+
+- **Status:** Accepted and implemented
+- **Date:** 2026-07-24
+- **Decision:** Socket delivery is driven by committed outbox rows and never becomes score truth.
+- **Consequences:** Gateway restarts and reconnecting viewers recover from PostgreSQL snapshots and
+  event history; a later worker can replace the in-process dispatcher.

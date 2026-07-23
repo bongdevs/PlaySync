@@ -1,8 +1,9 @@
 # PlaySync
 
 PlaySync is a pnpm/Turborepo monorepo for a multi-tenant tournament, live-scoring, and
-OBS broadcast platform. Milestone 2 adds the Universal Court design system and seven
-application shells. Authentication and sports business features are intentionally absent.
+OBS broadcast platform. Milestone 4 adds real local authentication, rotating sessions,
+organization membership, role authorization, Mailpit email, and tenant-scoped API workflows.
+Tournament and sport-scoring features remain absent.
 
 ## Workspace
 
@@ -31,6 +32,9 @@ Copy-Item .env.example .env
 docker compose up -d
 pnpm install
 pnpm db:generate
+pnpm db:migrate:deploy
+pnpm db:seed
+pnpm db:test:integration
 pnpm dev
 ```
 
@@ -38,8 +42,9 @@ Open:
 
 - Web: <http://localhost:3000>
 - Design system: <http://localhost:3000/design-system>
-- Authentication shell: <http://localhost:3000/auth>
-- Organizer shell: <http://localhost:3000/dashboard>
+- Registration: <http://localhost:3000/auth/register>
+- Login: <http://localhost:3000/auth/login>
+- Organizer access dashboard: <http://localhost:3000/dashboard>
 - Public tournament shell: <http://localhost:3000/tournaments/demo>
 - Super-admin shell: <http://localhost:3000/admin>
 - Scorer: <http://localhost:3001>
@@ -58,6 +63,17 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+Inspect the local database:
+
+```powershell
+pnpm db:studio
+docker compose exec postgres psql -U playsync -d playsync -c "\dt"
+docker compose exec postgres psql -U playsync -d playsync -c "SELECT code, name, \"nameBn\" FROM \"Sport\" ORDER BY code;"
+```
+
+`pnpm db:test:integration` creates/uses the isolated `playsync_test` PostgreSQL database configured
+by `TEST_DATABASE_URL`; it does not delete or overwrite the local development database.
 
 ## Local-network testing
 
@@ -99,8 +115,96 @@ Frontend health pages display their validated identity and API endpoint.
 - Email will use ordinary SMTP at Mailpit.
 - Billing will use `FakePaymentProvider`.
 
-These are provider boundaries for later milestones; no email, storage, or billing feature is
-implemented yet.
+`SmtpMailProvider`, `LocalStorageProvider`, and `FakePaymentProvider` implement replaceable
+interfaces. Authentication and invitations send real SMTP messages to Mailpit. File and billing
+business endpoints are intentionally deferred.
+
+## Milestone 4 manual end-to-end test
+
+Run these exact commands in a new Windows PowerShell window:
+
+```powershell
+Set-Location D:\React\playsync
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+docker compose up -d
+docker compose ps
+pnpm install
+pnpm db:generate
+pnpm db:migrate:deploy
+pnpm db:seed
+pnpm dev
+```
+
+Then:
+
+1. Open `http://localhost:3000/auth/register`, create an account with a 12+ character
+   upper/lowercase/number password, and confirm the success state.
+2. Open `http://localhost:8025`, open the verification email, and follow its localhost link.
+3. Sign in at `http://localhost:3000/auth/login`; confirm the browser reaches `/dashboard`.
+4. Create an organization, refresh the page, update its name, and confirm the data remains.
+5. Invite a second email as `VIEWER`, open Mailpit, copy the invitation link, register/verify/sign
+   in as that email in a private browser window, and accept the invitation.
+6. As the owner, change the second account to `SCORER`, then remove it. Confirm attempting to
+   remove or demote the only owner shows the final-owner error.
+7. Sign in from a second browser, reload **Devices and sessions**, revoke that device, and confirm
+   its next protected request returns to login. Test **Revoke all other sessions** as well.
+8. Use **Forgot password**, follow the Mailpit reset link, set a new password, and confirm all
+   previous sessions are revoked.
+9. In browser developer tools, confirm auth cookies are `HttpOnly`, mutations carry
+   `X-CSRF-Token`, and an unsafe request without that header receives `403`.
+10. Confirm a member from organization A cannot load a copied organization B member URL/API ID;
+    the API must return `404`, without disclosing the other tenant.
+
+For LAN testing, apply the environment changes in **Local-network testing** before starting the
+apps. Because cookies have no hardcoded domain, use the same configured LAN hostname/IP for both
+web and API throughout a test session.
+
+## Milestone 5 tournament manual test
+
+Start the local stack with the exact PowerShell commands in **Milestone 4 manual end-to-end
+test**, then sign in as an organization owner and:
+
+1. Open `http://localhost:3000/dashboard/tournaments` and create a cricket tournament. Confirm
+   reserved slugs such as `admin` are rejected and a slug already used by any organization is
+   unavailable.
+2. Edit its dates, registration window, location, contact details, sponsor, visibility, language,
+   and public settings. If seeded tenant venues exist, choose a default venue.
+3. Upload a JPG/PNG/WebP logo and cover plus a PDF rules document. Confirm the files appear under
+   `D:\React\playsync\storage\uploads` and the UI reports each successful upload.
+4. Assign an organization member to the tournament, remove the assignment, and confirm neither
+   action exposes members from another organization.
+5. Duplicate the tournament while it is still a draft. Confirm the copy receives a new slug and
+   does not copy uploaded file ownership or member assignments.
+6. Publish a public tournament and open its real public page at
+   `http://localhost:3000/tournaments/<slug>`. Confirm a private tournament does not resolve
+   through the public API.
+7. Exercise only the lifecycle actions offered by the dashboard. Start a match only in a later
+   milestone; the schema and service already prevent changing sport after a match starts.
+8. Complete a tournament and confirm ordinary managers cannot edit it, while an owner with
+   `tournaments.manage_completed` can. Archive it and confirm further edits are rejected.
+9. In a second tenant, copy the first tournament ID into a protected API URL and confirm `404`.
+   Inspect the public response and confirm it contains no `organizationId`, internal settings,
+   assignments, audit data, or storage keys.
+10. Run `pnpm db:test:integration` while PostgreSQL is available, followed by `pnpm check`.
+
+For LAN testing, replace the localhost web/API origins with the configured `LAN_IP` values as
+described above. No source change or real domain is needed.
+
+## Milestone 6 participant manual test
+
+1. Open `http://localhost:3000/dashboard/participants` as an organization manager. Create
+   teams and players, then verify list search and pagination.
+2. Edit team colors, manager details, status, player privacy, roles, and optional contacts.
+3. Register a team for a tournament, approve/reject it, and confirm a copied registration ID
+   from another organization returns `404`.
+4. Add players to a roster. Confirm duplicate jersey numbers are rejected when enabled; mutate
+   before `rosterLockAt`, then confirm locked writes return `ROSTER_LOCKED`.
+5. Create venues with pitch/field names and officials for umpire, referee, scorer, and commissioner
+   roles.
+6. POST `{ "csv": "name,slug\\nExample,example" }` to the team/player import preview endpoints,
+   fix reported rows, import, and download CSV exports.
+7. Repeat protected requests with another organization ID and confirm tenant-safe `404` or
+   permission responses. Match scoring remains out of scope.
 
 ## Milestone 2 manual UI checks
 
@@ -116,3 +220,24 @@ controls. At narrow widths, verify the dashboard sidebar opens from the menu but
 controls remain touch-friendly. In OBS Studio, add `http://localhost:3002` as a Browser Source at
 1920 by 1080 and verify the canvas outside the scorebar is transparent. See
 `docs/DESIGN_SYSTEM.md` for the complete token, accessibility, and shell rules.
+
+## Milestone 7 fixture checks
+
+1. Start local services with `docker compose up -d postgres valkey mailpit`, copy `.env.example`
+   to `.env`, and run `pnpm dev`.
+2. Create a tournament and teams from the organizer UI, then call the protected matches endpoint
+   at `http://localhost:4000/organizations/{organizationId}/tournaments/{tournamentId}/matches`.
+3. Create a manual match, generate a single or double round robin/knockout, and verify the list
+   contains scheduled matches and bracket slot labels.
+4. Generate again without `confirmRegeneration` and verify the API rejects it; confirm manual
+   matches remain after sending the flag.
+5. Open `http://localhost:3000/tournaments/{slug}/fixtures` and verify only public fixtures are
+   shown. Test duplicate teams, venue overlap, and minimum-rest warnings with conflicting times.
+
+## Milestone 8 cricket engine checks
+
+Run `pnpm --filter @playsync/cricket-engine test` and
+`pnpm --filter @playsync/cricket-engine typecheck`. The package is intentionally UI-free. Build a
+state with `createInitialState`, submit commands through `executeCommand`, persist returned events,
+and rebuild with `rebuild(events, settings)`. Stale `expectedVersion` values fail with
+`MATCH_VERSION_CONFLICT`; repeated command IDs are idempotent.

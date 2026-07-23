@@ -98,3 +98,99 @@ Manual shell verification:
 6. Add overlay `/` to a 1920x1080 OBS Browser Source. Confirm transparent canvas around the graphic.
 7. Repeat route checks using configured LAN URLs; no business route should rely on a localhost
    constant.
+
+## 9. Milestone 3 database coverage
+
+Always-run schema contract tests verify:
+
+- all required Prisma entities exist;
+- all tenant models require direct `organizationId`;
+- the full append-oriented event field and unique-key contract;
+- optimistic match version and JSON snapshot projection;
+- absence of calculated score fields on `Match`;
+- reviewed migration checks and partial indexes.
+
+Docker-backed integration tests apply the real migration to the isolated `playsync_test` database,
+run the idempotent seed, and verify:
+
+- cricket/football seed records;
+- complete tenant graph factories;
+- event sequence, command, and idempotency uniqueness;
+- atomic event/outbox insertion;
+- assignment and numeric PostgreSQL check constraints.
+
+Windows:
+
+```powershell
+Copy-Item .env.example .env -ErrorAction SilentlyContinue
+docker compose up -d postgres
+pnpm db:test:integration
+```
+
+CI runs the same command against a PostgreSQL 16 service. A skipped database integration run is
+reported as an environment limitation, not a passing test.
+
+## 10. Milestone 4 authentication and tenant coverage
+
+Always-run API tests cover health plus a guarded allowed-member request and a cross-tenant request
+that receives `404`. Strict typechecking covers auth, cookies, sessions, SMTP, organizations,
+invitations, and frontend integrations.
+
+The local Docker/browser gate covers registration and Mailpit verification, login/rotation,
+forgot/reset non-enumeration, two-browser session revocation, organization creation/update/switch,
+invitation accept/reject, role changes, member removal, final-owner protection, CSRF rejection,
+wrong-email invitations, and copied cross-tenant IDs. Repeat through one consistent LAN IP/host
+when testing from another device.
+
+Database-backed API automation and browser automation must run when Docker and a browser runtime
+are available; controller-level tests are not reported as substitutes for that gate.
+
+## 11. Milestone 5 tournament coverage
+
+Always-run tests verify the lifecycle transition matrix, reserved slug policy, public projection
+allowlist, tenant permission guard behavior, Prisma tournament/assignment contract, lint,
+typecheck, and production builds.
+
+Docker-backed integration tests additionally verify global slug uniqueness across organizations,
+seeded tournament permissions, and direct organization ownership of tournament assignments. The
+manual browser matrix covers create/edit/duplicate, validation and failure states, uploads,
+assignments, private/public behavior, lifecycle actions, completed elevation, archived
+immutability, copied cross-tenant IDs, and the public response boundary. Exact Windows steps are
+in `README.md`.
+
+## 12. Milestone 6 participant coverage
+
+Always-run tests cover participant permission metadata, schema generation, pagination/search DTOs,
+CSV required-column validation, roster lock/duplicate-jersey rules, registration status values,
+tenant-scoped service queries, and build/lint/typecheck. Docker integration adds migration checks
+for participant columns, registration uniqueness, direct organization ownership, and roster
+indexes. Manual browser coverage follows the Milestone 6 README steps.
+
+## 13. Milestone 7 fixture coverage
+
+Deterministic fixture-engine tests cover even/odd and double round robins, four-team and
+non-power-of-two knockout brackets with byes, group qualification, manual-fixture preservation,
+and team/venue/minimum-rest conflicts. API tests cover tenant-scoped fixture permissions,
+duplicate/self-play rejection, explicit regeneration confirmation, and public allowlisted output.
+
+## 14. Milestone 8 cricket coverage
+
+Deterministic unit tests cover legal runs, boundaries, strike changes, wides and multiple wides,
+no-ball batter/extras, byes, leg byes, bowled/caught wickets, innings limits, run rate, target
+projection, idempotent commands, stale versions, and event-stream rebuilds. Additional cases for
+run-out striker/non-striker, over-end rotation, tie resolution, correction, and super-over policy
+are required before scorer integration.
+
+## 15. Milestone 9 scorer coverage
+
+Connected UI checks cover match loading, refresh recovery, pre-match progression, run buttons,
+guided extras/wicket dialogs, duplicate-submit disabling, keyboard shortcuts, server errors, and
+synchronized event count. API checks cover tenant scoping, idempotent retries, and stale version
+rejection. Offline queueing is intentionally deferred.
+
+## 16. Milestone 10 realtime coverage
+
+Test event/outbox atomicity, duplicate command retries, stale versions, public/private room
+authorization, join snapshots, reconnect snapshot recovery, outbox replay after restart, and the
+15-second REST fallback. Load checks should verify one dispatcher serves many viewers without
+linear database polling.

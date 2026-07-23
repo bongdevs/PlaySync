@@ -84,3 +84,16 @@ Hockey, basketball, and volleyball first pass the sport-module conformance suite
 ## 9. Rule governance
 
 Each engine documents the rule source/version, product choices, competition overrides, known exclusions, and effective date. Rule changes create new event/settings schema versions with backward replay tests. Product copy must distinguish official-law behavior from organizer-configurable competition rules.
+
+# Cricket engine (Milestone 8)
+
+`packages/cricket-engine` implements limited-overs cricket as a pure event-sourced state machine.
+Commands are validated against the current version and produce immutable, serializable,
+sequence-numbered events. `rebuild(events, settings)` is the canonical projection path; no score
+is stored as authoritative outside the event stream.
+
+The engine supports configurable overs/balls, legal and illegal deliveries, wides, no-balls,
+byes, leg byes, penalty runs, all requested wicket kinds, innings limits, strike rotation,
+partnerships, fall of wickets, batter/bowler statistics, targets and run-rate projections.
+`REVERSE_EVENT` and `CORRECT_EVENT` provide traceable correction commands; DLS and Test cricket
+remain deferred.

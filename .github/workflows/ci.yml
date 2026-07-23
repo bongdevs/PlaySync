@@ -17,8 +17,23 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: playsync
+          POSTGRES_USER: playsync
+          POSTGRES_PASSWORD: playsync_local_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U playsync -d playsync"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DATABASE_URL: postgresql://playsync:playsync_local_password@localhost:5432/playsync?schema=public
+      TEST_DATABASE_URL: postgresql://playsync:playsync_local_password@localhost:5432/playsync_test?schema=public
       VALKEY_URL: redis://localhost:6379
 
     steps:
@@ -51,6 +66,9 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      - name: Test PostgreSQL schema and migrations
+        run: pnpm db:test:integration
 
       - name: Build
         run: pnpm build

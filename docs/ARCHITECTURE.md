@@ -183,3 +183,91 @@ The web application hosts marketing, authentication, organizer, public tournamen
 and component-preview routes. The scorer and overlay stay separate because their runtime,
 interaction, and rendering constraints differ. The scorer uses large touch targets and persistent
 mobile navigation. The overlay uses a transparent, fixed canvas with no application chrome.
+
+## 15. Persistence architecture
+
+The Prisma/PostgreSQL schema is implemented in `packages/database`. Platform identity and global
+catalog records are separated from organization-owned records; every tenant record has a direct
+`organizationId` for mandatory repository scoping and indexing.
+
+The match aggregate uses optimistic `version` and `lastEventSequence` fields. Accepted future score
+commands will atomically update that boundary, append `MatchEvent`, optionally update a rebuildable
+`MatchSnapshot`, add `AuditLog`, and enqueue `OutboxEvent`. Milestone 3 supplies the persistence
+contract only; it does not implement that scoring transaction or sport rules.
+
+Historical foreign keys are restrictive and recoverable entities use soft deletion. PostgreSQL
+check constraints and partial indexes live in reviewed migrations when Prisma cannot represent
+them.
+
+## 16. Authentication and organization request flow
+
+1. The browser obtains a CSRF value from `GET /auth/csrf`.
+2. Auth/recovery inputs are validated at the API boundary.
+3. Login stores only a hashed opaque refresh credential and issues HTTP-only cookies.
+4. `AccessGuard` verifies the access token and rechecks active session/user state.
+5. `OrganizationPolicyGuard` resolves route permission metadata through a membership constrained
+   by both user and `organizationId`.
+6. The organization service performs a scoped operation and writes a tenant audit event.
+7. Email links come from validated `WEB_PUBLIC_URL` and are delivered through SMTP.
+
+The web app sends credentialed requests to the configured API origin and never stores credentials
+in local storage. Active organization improves navigation but grants no authority by itself.
+
+## 17. Tournament core architecture
+
+Tournament commands are sport-independent. The tournament service owns lifecycle transitions,
+global slug policy, tenant-scoped venue/member references, completed-record elevation, file
+metadata, and audit writes. It does not import a cricket or football engine.
+
+Every protected query includes `organizationId`; a route ID alone is never sufficient authority.
+Public reads use a dedicated projection allowlist instead of removing fields from an internal
+record after retrieval. This keeps organization IDs, assignments, settings, storage keys, and
+audit data outside the public boundary.
+
+Upload commands write through `StorageProvider`, then transactionally create `FileAsset`, link the
+tournament, soft-retire the previous asset, and add an audit record. A failed database transaction
+deletes the newly written local object. A future S3-compatible adapter can preserve the same
+service contract.
+
+## 18. Participant architecture
+
+Participant management is isolated from sport scoring. Organization-owned teams and players can
+be reused; a roster and registration always carry tournament scope. The API checks organization
+membership before resolving every team, player, venue, official, registration, or roster ID.
+Roster mutation is rejected after the configured lock timestamp, and jersey uniqueness is a
+policy check rather than calculated score state. CSV import validates required columns before
+creating rows and returns structured error-row results. No participant module imports UI or a
+sport engine.
+
+## 19. Fixture architecture
+
+`packages/fixture-engine` is a pure deterministic package. It generates sport-independent
+pairings and bracket dependencies for single matches, round robins, double round robins, and
+knockouts; it also detects team, venue, and minimum-rest conflicts. The API fixture service
+persists generated matches with a generated run ID, nullable participants for unresolved bracket
+slots, and `MatchDependency` rows. Manual edits set `isManuallyEdited` and survive confirmed
+regeneration. Public fixtures use an explicit projection and never expose tenant IDs or internal
+dependency metadata.
+
+## 20. Cricket domain engine
+
+The cricket engine is framework-independent and imports only the sport descriptor contract.
+The API may persist its `CricketEvent` objects as `MatchEvent` payloads, but the package itself
+does not know Prisma, NestJS, React, or storage. Idempotency is keyed by command ID and stale
+expected versions are rejected before mutation. State is rebuilt by reducing events in sequence,
+which makes offline queues and server replay compatible with the same domain rules.
+
+## 21. Scorer application boundary
+
+`apps/scorer` is a thin client over the event API. It loads PostgreSQL-backed events and projects
+them with `@playsync/cricket-engine`; local storage retains only selected match identifiers for
+refresh recovery. Each submit uses a fresh UUID command ID and current event count as expected
+version. Full offline queueing and conflict reconciliation are deferred.
+
+## 22. Realtime delivery pipeline
+
+Accepted scoring events, snapshots, and `OutboxEvent` rows are committed in one transaction.
+`RealtimeGateway` dispatches pending outbox rows to `match:{matchId}` Socket.IO rooms after commit,
+then marks them published. Clients receive a snapshot on join and use the public snapshot endpoint
+as a 15-second fallback when disconnected. Delivery is deliberately disposable; PostgreSQL event
+history and snapshots survive gateway restarts.

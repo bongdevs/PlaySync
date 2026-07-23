@@ -50,6 +50,15 @@ const apiSchema = baseSchema.extend({
   LOCAL_STORAGE_ROOT: z.string().min(1).default('./storage/uploads'),
   LOCAL_STORAGE_PUBLIC_BASE_URL: url.default('http://localhost:4000/uploads'),
   PAYMENT_PROVIDER: z.enum(['fake']).default('fake'),
+  AUTH_TOKEN_SECRET: z.string().min(32),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+  INVITATION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  COOKIE_SECURE: z.stringbool().default(false),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).max(25_000_000).default(10_000_000),
 });
 
 export type FrontendKind = 'web' | 'scorer' | 'overlay';
@@ -84,6 +93,18 @@ export type ApiConfig = Readonly<{
     publicBaseUrl: string;
   };
   paymentProvider: 'fake';
+  webUrl: string;
+  auth: {
+    tokenSecret: string;
+    accessTokenTtlSeconds: number;
+    refreshTokenTtlDays: number;
+    emailVerificationTtlHours: number;
+    passwordResetTtlMinutes: number;
+    invitationTtlDays: number;
+    cookieSecure: boolean;
+    cookieSameSite: 'lax' | 'strict' | 'none';
+    maxUploadBytes: number;
+  };
 }>;
 
 function environment(): NodeJS.ProcessEnv {
@@ -139,5 +160,17 @@ export function getApiConfig(): ApiConfig {
       publicBaseUrl: parsed.LOCAL_STORAGE_PUBLIC_BASE_URL,
     },
     paymentProvider: parsed.PAYMENT_PROVIDER,
+    webUrl: parsed.WEB_PUBLIC_URL,
+    auth: {
+      tokenSecret: parsed.AUTH_TOKEN_SECRET,
+      accessTokenTtlSeconds: parsed.ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenTtlDays: parsed.REFRESH_TOKEN_TTL_DAYS,
+      emailVerificationTtlHours: parsed.EMAIL_VERIFICATION_TTL_HOURS,
+      passwordResetTtlMinutes: parsed.PASSWORD_RESET_TTL_MINUTES,
+      invitationTtlDays: parsed.INVITATION_TTL_DAYS,
+      cookieSecure: parsed.COOKIE_SECURE,
+      cookieSameSite: parsed.COOKIE_SAME_SITE,
+      maxUploadBytes: parsed.MAX_UPLOAD_BYTES,
+    },
   });
 }

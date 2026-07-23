@@ -2,73 +2,81 @@
 
 ## Current milestone
 
-**Milestone 2 — Design System and Application Shells**
+**Milestone 7 — Tournament formats and fixture generation**
 
-Status: **Implemented and automated checks complete; manual browser/OBS review remains environment-dependent.**
+Status: **Implemented and workspace-validated. Live PostgreSQL and browser execution remain the
+local manual completion gate.**
 
 Last updated: 2026-07-23
 
 ## Completed
 
-- Adopted the supplied Universal Court palette as semantic light/dark design tokens.
-- Added shared spacing, typography, radius, shadow, focus, motion, and status tokens.
-- Added the complete requested component inventory in `packages/ui`.
-- Added visible focus, labeled/error-connected forms, native dialog semantics, keyboard tabs,
-  responsive tables, live regions, and reduced-motion support.
-- Added Bangla/English-compatible local font stacks and bilingual visual examples.
-- Added the public marketing, authentication, organizer dashboard, scorer, public tournament, OBS
-  overlay, and super-admin shells.
-- Added a responsive off-canvas dashboard sidebar and safe-area-aware mobile bottom navigation.
-- Added touch-first scorer controls with minimum 64px action height.
-- Added scorer PWA manifest/standalone metadata; offline caching and synchronization remain deferred.
-- Kept the OBS document and shell fully transparent with no application chrome.
-- Added `/design-system` as an in-application component laboratory with light, dark, loading, empty,
-  error, disabled, layer, form, navigation, and data examples.
-- Added five shared UI contract tests.
-- Added `docs/DESIGN_SYSTEM.md` and ADRs 014–016.
+- Sport-independent tournament create, edit, draft duplicate, publish, transition, and archive.
+- Full tournament settings, global reserved-slug protection, venue selection, visibility, and
+  real public pages.
+- Tenant-scoped tournament member assignments with seeded role permissions.
+- Logo/cover/PDF uploads through LocalStorageProvider, linked FileAsset metadata, and public
+  delivery controls.
+- Explicit lifecycle rules, sport lock after a match starts, completed-edit elevation, and
+  archived immutability.
+- Tenant-scoped teams, reusable players, tournament registrations, roster flags/locks, venues,
+  officials, pagination/search, CSV preview/import/export, and a real participant dashboard.
+- Public allowlist projections, tenant query scoping, audit logs, authorization/rules/schema
+  tests, and forward Prisma migrations.
+- Exact Windows, LAN, Docker, upload, public page, participant, and cross-tenant instructions.
 
-## Route inventory
+## Automated validation state
 
-| Surface              | Route                   |
-| -------------------- | ----------------------- |
-| Marketing            | web `/`                 |
-| Authentication       | web `/auth`             |
-| Organizer dashboard  | web `/dashboard`        |
-| Public tournament    | web `/tournaments/demo` |
-| Super-admin          | web `/admin`            |
-| Component laboratory | web `/design-system`    |
-| Scorer               | scorer `/`              |
-| OBS overlay          | overlay `/`             |
-| Health pages         | each frontend `/health` |
+| Check                            | Result                                          |
+| -------------------------------- | ----------------------------------------------- |
+| Participant API/typecheck/lint   | Passed                                          |
+| Database schema tests            | Passed: 8 tests                                 |
+| API route/rule tests             | Passed: 10 tests                                |
+| Prisma generation/package build  | Passed                                          |
+| Full workspace pnpm check        | Passed                                          |
+| PostgreSQL migration integration | Requires Docker Desktop                         |
+| Browser end to end               | Requires a connected browser and local services |
+
+## Milestone 7 completed
+
+- Pure fixture engine with deterministic round robin, double round robin, knockout/byes,
+  qualification, conflict detection, and manual preservation tests.
+- Tenant-scoped match CRUD, generation, explicit regeneration confirmation, dependencies,
+  official assignment, public fixture projection, and audit logging.
+- Prisma migration adds fixture settings, generated/manual metadata, nullable bracket slots, and
+  `MatchDependency`.
 
 ## Scope boundary
 
-The routes use representative content solely to validate the components and shells. No
-authentication, tournament, match, scoring, payment, storage, email, realtime, or other business
-API was implemented. Existing local provider and environment contracts remain unchanged.
+No scoring, realtime tournament updates, or billing purchase flow was added. Infrastructure stays
+local and replaceable; no cloud service or domain is configured.
 
 ## Manual completion gate
 
-1. Run the exact commands in `README.md`.
-2. Review `/design-system` at phone, tablet, and desktop widths in both theme previews.
-3. Keyboard through every control; verify focus visibility, modal/drawer Escape close, tab arrow
-   navigation, and no focus loss.
-4. Review `/auth`, `/dashboard`, `/tournaments/demo`, and `/admin` at narrow and wide widths.
-5. Review scorer controls on a touch device or responsive emulation; confirm targets do not overlap.
-6. Load `http://localhost:3002` in OBS Browser Source and confirm everything outside the scorebar is
-   transparent.
-7. Review the bilingual examples on Windows and a mobile device.
-8. Repeat using the configured LAN IP from a trusted second device.
-
-## Not implemented
-
-- Authentication, sessions, organizations, RBAC, or tenant data.
-- Tournament/team/player/match features.
-- Scoring engines, persisted scorer actions, PWA install/offline behavior, or synchronization.
-- Realtime transport, overlay tokens, or live API data.
-- Business file upload, email, billing, or payments.
-- Automated screenshot baselines and full browser E2E suites.
+Follow the Milestone 6 section in README.md, run pnpm db:test:integration against Docker
+PostgreSQL, then run pnpm check.
 
 ## Next milestone
 
-Milestone 3 should begin only after the manual Milestone 2 completion gate is accepted.
+Proceed to fixtures and match management only after the local database/browser gate passes.
+**Milestone 8 — Cricket domain and scoring engine**
+
+Status: **Implemented as a framework-independent domain package. Scorer UI and API persistence
+integration remain deferred.**
+
+Completed: configurable limited-overs state, immutable versioned events, idempotent commands,
+rebuild/correction helpers, delivery extras, wickets, innings projections, and deterministic tests.
+**Milestone 9 — Cricket scorer application**
+
+Status: **Implemented for connected local scoring. Full offline synchronization is deferred.**
+
+The scorer loads and appends real MatchEvent records, rebuilds projections with the cricket engine,
+survives refresh through local match identifiers, supports guided extras/wickets, keyboard scoring,
+pre-match progression, and server-confirmed synchronization status.
+**Milestone 10 — Realtime match delivery and public live score**
+
+Status: **Implemented locally. OBS graphics remain deferred.**
+
+Scoring transactions now persist MatchEvent, MatchSnapshot, and OutboxEvent together. Socket.IO
+rooms dispatch committed updates, public live pages subscribe with snapshot fallback, and protected
+snapshot recovery remains tenant-scoped.

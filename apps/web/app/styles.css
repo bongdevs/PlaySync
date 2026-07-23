@@ -1,6 +1,167 @@
 @import 'tailwindcss';
 @import '@playsync/ui/styles.css';
 
+.auth-workflow,
+.settings-form {
+  display: grid;
+  gap: var(--ps-space-5);
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ps-space-3);
+}
+
+.form-notice {
+  margin: 0;
+  padding: var(--ps-space-3) var(--ps-space-4);
+  border-radius: var(--ps-radius-md);
+}
+
+.form-notice--error {
+  color: var(--ps-danger);
+  background: color-mix(in srgb, var(--ps-danger) 10%, var(--ps-surface));
+}
+
+.form-notice--success {
+  color: var(--ps-success);
+  background: color-mix(in srgb, var(--ps-success) 10%, var(--ps-surface));
+}
+
+.management-list {
+  display: grid;
+  gap: var(--ps-space-3);
+  margin-bottom: var(--ps-space-5);
+}
+
+.management-row {
+  display: grid;
+  gap: var(--ps-space-3);
+  align-items: center;
+  padding-block: var(--ps-space-3);
+  border-bottom: 1px solid var(--ps-border);
+}
+
+.management-row > div:first-child {
+  display: grid;
+  gap: var(--ps-space-1);
+}
+
+.management-row small {
+  color: var(--ps-text-muted);
+}
+
+.tournament-form {
+  display: grid;
+  gap: var(--ps-space-5);
+}
+
+.tournament-form > .ps-field:has(.ps-textarea),
+.tournament-form__actions {
+  grid-column: 1 / -1;
+}
+
+.tournament-form__actions,
+.upload-grid,
+.tournament-grid,
+.public-contact {
+  display: grid;
+  gap: var(--ps-space-4);
+}
+
+.tournament-card {
+  display: grid;
+  gap: var(--ps-space-3);
+  padding: var(--ps-space-5);
+  background: var(--ps-surface-subtle);
+  border-radius: var(--ps-radius-lg);
+}
+
+.tournament-card > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+}
+
+.tournament-card h3,
+.tournament-card p {
+  margin: 0;
+}
+
+.tournament-card p {
+  color: var(--ps-text-muted);
+}
+
+.public-tournament-hero {
+  min-height: 28rem;
+  display: grid;
+  align-items: end;
+  padding: clamp(2rem, 8vw, 6rem) max(1rem, calc((100vw - 78rem) / 2));
+  color: white;
+  background-color: #0b1414;
+  background-position: center;
+  background-size: cover;
+}
+
+.public-tournament-hero > div {
+  max-width: 48rem;
+}
+
+.public-tournament-hero img {
+  display: block;
+  width: 5rem;
+  height: 5rem;
+  margin-bottom: var(--ps-space-5);
+  object-fit: contain;
+  background: white;
+  border-radius: var(--ps-radius-md);
+}
+
+.public-tournament-hero h1 {
+  margin: var(--ps-space-4) 0;
+  font-size: clamp(2.7rem, 8vw, 5.5rem);
+}
+
+.public-tournament-hero p {
+  max-width: 42rem;
+  color: rgb(255 255 255 / 78%);
+}
+
+.public-contact {
+  align-items: start;
+}
+
+.public-detail-list {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .settings-form {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 0.5fr) auto;
+    align-items: end;
+  }
+
+  .management-row {
+    grid-template-columns: minmax(12rem, 1fr) auto minmax(12rem, 0.4fr) auto;
+  }
+
+  .tournament-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .upload-grid,
+  .tournament-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .public-contact {
+    grid-template-columns: repeat(2, minmax(0, max-content));
+  }
+}
+
 .marketing-hero,
 .marketing-stats,
 .marketing-feature,
@@ -455,4 +616,14 @@
   .ds-section > .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+.live-score-grid {
+  display: grid;
+  gap: var(--ps-space-3);
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+}
+.live-score-grid strong {
+  font-size: clamp(2.5rem, 12vw, 5rem);
+  line-height: 1;
 }

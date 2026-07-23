@@ -864,12 +864,9 @@ export function MobileBottomNavigation({ items }: { items: NavItem[] }) {
 }
 
 const defaultDashboardItems: NavItem[] = [
-  { label: 'Overview', href: '/dashboard', icon: '⌂', active: true },
-  { label: 'Tournaments', href: '#tournaments', icon: '◎' },
-  { label: 'Teams & players', href: '#teams', icon: '◉' },
-  { label: 'Live scoring', href: '#scoring', icon: '●' },
-  { label: 'OBS overlays', href: '#overlays', icon: '▰' },
-  { label: 'Settings', href: '#settings', icon: '⚙' },
+  { label: 'Access & members', href: '/dashboard', icon: '⌂' },
+  { label: 'Tournaments', href: '/dashboard/tournaments', icon: '◎' },
+  { label: 'Participants', href: '/dashboard/participants', icon: '☆' },
 ];
 
 export function OrganizerDashboardShell({
@@ -885,12 +882,7 @@ export function OrganizerDashboardShell({
           title={title}
           eyebrow="Organizer workspace"
           onMenuClick={() => setOpen(true)}
-          actions={
-            <Dropdown label={<Avatar name="Nadia Rahman" />}>
-              <DropdownItem>Profile</DropdownItem>
-              <DropdownItem>Sign out</DropdownItem>
-            </Dropdown>
-          }
+          actions={<Badge tone="success">Local</Badge>}
         />
         <div className="ps-dashboard-content">{children}</div>
       </main>
@@ -998,8 +990,9 @@ export function AuthenticationShell({
 
 export function PublicTournamentShell({
   tournament,
+  status,
   children,
-}: Readonly<{ tournament: string; children: ReactNode }>) {
+}: Readonly<{ tournament: string; status?: string; children: ReactNode }>) {
   return (
     <div className="ps-tournament-shell">
       <header className="ps-tournament-header">
@@ -1009,12 +1002,12 @@ export function PublicTournamentShell({
         </a>
         <div>
           <strong>{tournament}</strong>
-          <Badge tone="live">LIVE</Badge>
+          {status ? <Badge tone={status === 'ACTIVE' ? 'live' : 'brand'}>{status}</Badge> : null}
         </div>
         <nav aria-label="Tournament navigation">
-          <a href="#matches">Matches</a>
-          <a href="#standings">Standings</a>
-          <a href="#teams">Teams</a>
+          <a href="#overview">Overview</a>
+          <a href="#schedule">Dates</a>
+          <a href="#contact">Contact</a>
         </nav>
       </header>
       <main>{children}</main>

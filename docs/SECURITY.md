@@ -15,7 +15,7 @@ This is an architecture and control plan, not a compliance certification. Milest
 
 LAN mode exposes services to other devices on a trusted private network. It is not production security and should not be used on public Wi-Fi.
 
-## 3. Current Milestone 1 controls
+## 3. Current Milestone 4 controls
 
 - Central Zod validation for ports, origins, URLs, providers, and infrastructure locations.
 - Exact CORS allowlist with credentials; no wildcard.
@@ -26,13 +26,24 @@ LAN mode exposes services to other devices on a trusted private network. It is n
 - No secrets committed; `.env` is ignored.
 - CI receives only non-secret local-shaped connection strings for client generation/build.
 - Next.js `poweredByHeader` disabled.
-- No business or admin endpoint exists.
+- Passwords are hashed with Node's scrypt using a random per-password salt.
+- Access tokens are short-lived signed JWTs in HTTP-only cookies; opaque refresh credentials are
+  random, SHA-256 hashed at rest, and rotated into a replacement session.
+- Cookie-authenticated unsafe methods require a matching double-submit CSRF cookie/header.
+- Registration, login, verification, recovery, and refresh routes are rate limited.
+- Reset responses do not disclose whether an email exists.
+- Verification, reset, invitation, and refresh credentials expire and are stored hashed.
+- Organization policies resolve permissions from a tenant-scoped active membership.
+- Cross-tenant organization misses return `404`.
+- Final-owner checks block removal or demotion of the only active owner.
+- Important identity and membership transitions create audit rows; platform authentication audits
+  deliberately have no organization, while tenant actions always include one.
 
-## 4. Identity/session target
+## 4. Identity/session implementation
 
-- Passwords use a modern memory-hard hash with tuned parameters.
+- Passwords use scrypt and must be at least 12 characters with upper/lowercase letters and a digit.
 - Verification/reset/invitation tokens are random, single-use, expiring, and stored hashed.
-- Refresh/session credentials rotate; replay revokes the affected family.
+- Refresh/session credentials rotate atomically; reuse of an already-rotated credential fails.
 - Cookies are HTTP-only, same-site, path-scoped, and `Secure` in HTTPS environments.
 - Unsafe cookie-authenticated requests receive CSRF protection.
 - Auth responses and recovery timing avoid email enumeration.
@@ -104,3 +115,26 @@ Milestone 19 must document and prove encrypted PostgreSQL backup plus restore in
 3. Confirm `/health/live` stays `200` when dependencies are down while `/health` is `503`.
 4. Confirm no `.env` or upload content appears in source control.
 5. When LAN mode is enabled, permit Windows Firewall only on a trusted private profile.
+6. Confirm POST without the CSRF header is rejected with `403`.
+7. Confirm access/refresh cookies are HTTP-only and have no hardcoded domain.
+8. Confirm password reset returns the same message for known and unknown emails.
+9. Confirm cross-tenant member access returns `404`.
+10. Confirm the last owner cannot be removed or demoted.
+
+## 13. Tournament and file boundaries
+
+- Protected tournament reads and writes require both organization membership and a permission.
+- Cross-tenant tournament, venue, member, assignment, and file references resolve as `404`.
+- Completed edits require `tournaments.manage_completed`; archived records are immutable.
+- Public slugs reject reserved platform paths and are globally unique.
+- Public tournament responses use an explicit projection; private and non-public lifecycle states
+  do not resolve.
+- Uploads have server-generated keys, MIME allowlists, configurable byte limits, SHA-256
+  checksums, safe download headers, and no user-controlled filesystem path.
+- Public file delivery succeeds only while the asset is linked to an eligible public tournament.
+
+Participant-specific controls include direct tenant filters on every query, soft deletion for
+historical rosters and registrations, duplicate-jersey checks per tournament/team, roster-lock
+enforcement, validated CSV size/content, and privacy flags for player contact/date-of-birth
+fields. Public player projections must honor those flags before a future public roster endpoint
+is enabled.

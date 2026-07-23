@@ -10,4 +10,5 @@ export function createPrismaClient(databaseUrl: string): PrismaClient {
   });
 }
 
-export type { PrismaClient } from '@prisma/client';
+export { Prisma, PrismaClient } from '@prisma/client';
+export * from './factories.js';

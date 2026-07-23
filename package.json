@@ -17,6 +17,9 @@
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "db:generate": "pnpm --filter @playsync/database generate",
     "db:migrate": "pnpm --filter @playsync/database migrate",
+    "db:migrate:deploy": "pnpm --filter @playsync/database migrate:deploy",
+    "db:seed": "pnpm --filter @playsync/database seed",
+    "db:test:integration": "pnpm --filter @playsync/database test:integration",
     "db:studio": "pnpm --filter @playsync/database studio"
   },
   "devDependencies": {

@@ -1,6 +1,9 @@
 {
   "extends": "@playsync/typescript-config/library.json",
-  "compilerOptions": { "outDir": "dist", "rootDir": "src" },
-  "include": ["src/**/*.ts"],
-  "exclude": ["dist", "node_modules", "**/*.test.ts"]
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "."
+  },
+  "include": ["src/**/*.ts", "prisma.config.ts", "prisma/**/*.ts", "integration/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
 }
