@@ -185,6 +185,7 @@ model User {
   matchEvents             MatchEvent[]             @relation("MatchEventActor")
   auditLogs               AuditLog[]               @relation("AuditActor")
   uploadedFiles           FileAsset[]              @relation("FileUploader")
+  overlayAccessesCreated  OverlayAccess[]
   notifications           Notification[]
 
   @@index([status, deletedAt])
@@ -251,28 +252,29 @@ model Organization {
   updatedAt DateTime           @updatedAt @db.Timestamptz(3)
   deletedAt DateTime?          @db.Timestamptz(3)
 
-  members       OrganizationMember[]
-  roles         Role[]
-  invitations   OrganizationInvitation[]
-  tournaments   Tournament[]
-  settings      TournamentSetting[]
-  venues        Venue[]
-  teams         Team[]
-  players       Player[]
-  rosters       TeamRoster[]
-  officials     Official[]
-  teamRegistrations TournamentTeamRegistration[]
-  matches       Match[]
-  participants  MatchParticipant[]
-  assignments   MatchAssignment[]
-  matchDependencies MatchDependency[]
+  members               OrganizationMember[]
+  roles                 Role[]
+  invitations           OrganizationInvitation[]
+  tournaments           Tournament[]
+  settings              TournamentSetting[]
+  venues                Venue[]
+  teams                 Team[]
+  players               Player[]
+  rosters               TeamRoster[]
+  officials             Official[]
+  teamRegistrations     TournamentTeamRegistration[]
+  matches               Match[]
+  participants          MatchParticipant[]
+  assignments           MatchAssignment[]
+  matchDependencies     MatchDependency[]
   tournamentAssignments TournamentAssignment[]
-  matchEvents   MatchEvent[]
-  snapshots     MatchSnapshot[]
-  auditLogs     AuditLog[]
-  fileAssets    FileAsset[]
-  notifications Notification[]
-  outboxEvents  OutboxEvent[]
+  matchEvents           MatchEvent[]
+  snapshots             MatchSnapshot[]
+  auditLogs             AuditLog[]
+  fileAssets            FileAsset[]
+  notifications         Notification[]
+  outboxEvents          OutboxEvent[]
+  overlayAccesses       OverlayAccess[]
 
   @@index([status, deletedAt])
 }
@@ -287,10 +289,10 @@ model OrganizationMember {
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime?    @db.Timestamptz(3)
 
-  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user         User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles        OrganizationMemberRole[]
-  assignments  MatchAssignment[]
+  organization          Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                  User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles                 OrganizationMemberRole[]
+  assignments           MatchAssignment[]
   tournamentAssignments TournamentAssignment[]
 
   @@unique([organizationId, userId])
@@ -397,53 +399,54 @@ model Sport {
 }
 
 model Tournament {
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String           @db.Uuid
-  sportId        String           @db.Uuid
-  name           String           @db.VarChar(180)
-  slug           String           @db.Citext
-  description    String?          @db.Text
-  organizerName  String?          @db.VarChar(180)
-  status         TournamentStatus @default(DRAFT)
-  visibility     Visibility       @default(PRIVATE)
-  locale         String           @default("en") @db.VarChar(16)
-  timezone       String           @default("Asia/Dhaka") @db.VarChar(64)
-  countryCode    String           @default("BD") @db.Char(2)
-  city           String?          @db.VarChar(100)
-  defaultVenueId String?          @db.Uuid
-  logoFileId     String?          @db.Uuid
-  coverFileId    String?          @db.Uuid
-  rulesFileId    String?          @db.Uuid
-  startsAt       DateTime?        @db.Timestamptz(3)
-  endsAt         DateTime?        @db.Timestamptz(3)
-  registrationOpensAt DateTime?   @db.Timestamptz(3)
-  registrationClosesAt DateTime?  @db.Timestamptz(3)
-  publicContactEmail String?       @db.Citext
-  publicContactPhone String?       @db.VarChar(40)
-  publicWebsiteUrl String?         @db.VarChar(500)
-  sponsorInfo    Json             @default("[]")
-  publicSettings Json             @default("{}")
-  publishedAt    DateTime?        @db.Timestamptz(3)
-  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
-  deletedAt      DateTime?        @db.Timestamptz(3)
+  id                   String           @id @default(uuid()) @db.Uuid
+  organizationId       String           @db.Uuid
+  sportId              String           @db.Uuid
+  name                 String           @db.VarChar(180)
+  slug                 String           @db.Citext
+  description          String?          @db.Text
+  organizerName        String?          @db.VarChar(180)
+  status               TournamentStatus @default(DRAFT)
+  visibility           Visibility       @default(PRIVATE)
+  locale               String           @default("en") @db.VarChar(16)
+  timezone             String           @default("Asia/Dhaka") @db.VarChar(64)
+  countryCode          String           @default("BD") @db.Char(2)
+  city                 String?          @db.VarChar(100)
+  defaultVenueId       String?          @db.Uuid
+  logoFileId           String?          @db.Uuid
+  coverFileId          String?          @db.Uuid
+  rulesFileId          String?          @db.Uuid
+  startsAt             DateTime?        @db.Timestamptz(3)
+  endsAt               DateTime?        @db.Timestamptz(3)
+  registrationOpensAt  DateTime?        @db.Timestamptz(3)
+  registrationClosesAt DateTime?        @db.Timestamptz(3)
+  publicContactEmail   String?          @db.Citext
+  publicContactPhone   String?          @db.VarChar(40)
+  publicWebsiteUrl     String?          @db.VarChar(500)
+  sponsorInfo          Json             @default("[]")
+  publicSettings       Json             @default("{}")
+  publishedAt          DateTime?        @db.Timestamptz(3)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
+  deletedAt            DateTime?        @db.Timestamptz(3)
 
-  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  sport          Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
-  defaultVenue   Venue?              @relation("TournamentDefaultVenue", fields: [defaultVenueId], references: [id], onDelete: Restrict)
-  logoFile       FileAsset?          @relation("TournamentLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
-  coverFile      FileAsset?          @relation("TournamentCover", fields: [coverFileId], references: [id], onDelete: SetNull)
-  rulesFile      FileAsset?          @relation("TournamentRules", fields: [rulesFileId], references: [id], onDelete: SetNull)
-  setting        TournamentSetting?
-  assignments    TournamentAssignment[]
+  organization      Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  sport             Sport                        @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  defaultVenue      Venue?                       @relation("TournamentDefaultVenue", fields: [defaultVenueId], references: [id], onDelete: Restrict)
+  logoFile          FileAsset?                   @relation("TournamentLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  coverFile         FileAsset?                   @relation("TournamentCover", fields: [coverFileId], references: [id], onDelete: SetNull)
+  rulesFile         FileAsset?                   @relation("TournamentRules", fields: [rulesFileId], references: [id], onDelete: SetNull)
+  setting           TournamentSetting?
+  assignments       TournamentAssignment[]
   teamRegistrations TournamentTeamRegistration[]
-  rosters        TeamRoster[]
-  matches        Match[]
-  auditLogs      AuditLog[]
-  fileAssets     FileAsset[]
-  matchEvents    MatchEvent[]
-  matchSnapshots MatchSnapshot[]
+  rosters           TeamRoster[]
+  matches           Match[]
+  auditLogs         AuditLog[]
+  fileAssets        FileAsset[]
+  matchEvents       MatchEvent[]
+  matchSnapshots    MatchSnapshot[]
   matchDependencies MatchDependency[]
+  overlayAccesses   OverlayAccess[]
 
   @@unique([slug])
   @@index([organizationId, status, deletedAt])
@@ -473,22 +476,22 @@ model TournamentAssignment {
 }
 
 model TournamentSetting {
-  id                String   @id @default(uuid()) @db.Uuid
-  organizationId    String   @db.Uuid
-  tournamentId      String   @unique @db.Uuid
-  registrationOpen  Boolean  @default(false)
-  allowPublicRoster Boolean  @default(true)
-  allowLiveScore    Boolean  @default(true)
-  rosterLockAt      DateTime? @db.Timestamptz(3)
-  enforceUniqueJerseyNumbers Boolean @default(true)
-  fixtureFormat     String?  @db.VarChar(40)
-  fixtureConfig     Json     @default("{}")
-  minimumRestMinutes Int      @default(0)
-  settingsVersion   Int      @default(1)
-  rules             Json     @default("{}")
-  branding          Json     @default("{}")
-  createdAt         DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+  id                         String    @id @default(uuid()) @db.Uuid
+  organizationId             String    @db.Uuid
+  tournamentId               String    @unique @db.Uuid
+  registrationOpen           Boolean   @default(false)
+  allowPublicRoster          Boolean   @default(true)
+  allowLiveScore             Boolean   @default(true)
+  rosterLockAt               DateTime? @db.Timestamptz(3)
+  enforceUniqueJerseyNumbers Boolean   @default(true)
+  fixtureFormat              String?   @db.VarChar(40)
+  fixtureConfig              Json      @default("{}")
+  minimumRestMinutes         Int       @default(0)
+  settingsVersion            Int       @default(1)
+  rules                      Json      @default("{}")
+  branding                   Json      @default("{}")
+  createdAt                  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime  @updatedAt @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   tournament   Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
@@ -512,8 +515,8 @@ model Venue {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  matches      Match[]
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  matches               Match[]
   defaultForTournaments Tournament[] @relation("TournamentDefaultVenue")
 
   @@unique([organizationId, slug])
@@ -522,56 +525,56 @@ model Venue {
 }
 
 model Team {
-  id             String    @id @default(uuid()) @db.Uuid
-  organizationId String    @db.Uuid
-  name           String    @db.VarChar(180)
-  shortName      String?   @db.VarChar(40)
-  slug           String    @db.Citext
-  primaryColor   String?   @db.VarChar(7)
-  secondaryColor String?   @db.VarChar(7)
-  managerName    String?   @db.VarChar(180)
-  managerEmail   String?   @db.Citext
-  managerPhone   String?   @db.VarChar(32)
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  name           String     @db.VarChar(180)
+  shortName      String?    @db.VarChar(40)
+  slug           String     @db.Citext
+  primaryColor   String?    @db.VarChar(7)
+  secondaryColor String?    @db.VarChar(7)
+  managerName    String?    @db.VarChar(180)
+  managerEmail   String?    @db.Citext
+  managerPhone   String?    @db.VarChar(32)
   status         TeamStatus @default(ACTIVE)
-  logoFileId     String?   @db.Uuid
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt      DateTime? @db.Timestamptz(3)
+  logoFileId     String?    @db.Uuid
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt      DateTime?  @db.Timestamptz(3)
 
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  logoFile     FileAsset?         @relation("TeamLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
-  rosters      TeamRoster[]
+  organization  Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  logoFile      FileAsset?                   @relation("TeamLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  rosters       TeamRoster[]
   registrations TournamentTeamRegistration[]
-  participants MatchParticipant[]
+  participants  MatchParticipant[]
 
   @@unique([organizationId, slug])
   @@index([organizationId, deletedAt])
 }
 
 model Player {
-  id             String    @id @default(uuid()) @db.Uuid
-  organizationId String    @db.Uuid
-  displayName    String    @db.VarChar(180)
-  nameBn         String?   @db.VarChar(180)
-  dateOfBirth    DateTime? @db.Date
-  nationality    String?   @db.Char(2)
-  externalRef    String?   @db.VarChar(100)
-  profilePhotoFileId String? @db.Uuid
-  contactEmail   String?   @db.Citext
-  contactPhone   String?   @db.VarChar(32)
-  playingRoles   Json      @default("[]")
-  battingStyle   String?   @db.VarChar(80)
-  bowlingStyle   String?   @db.VarChar(80)
-  footballPosition String? @db.VarChar(80)
-  privacy        Json      @default("{}")
-  metadata       Json      @default("{}")
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt      DateTime? @db.Timestamptz(3)
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  displayName        String    @db.VarChar(180)
+  nameBn             String?   @db.VarChar(180)
+  dateOfBirth        DateTime? @db.Date
+  nationality        String?   @db.Char(2)
+  externalRef        String?   @db.VarChar(100)
+  profilePhotoFileId String?   @db.Uuid
+  contactEmail       String?   @db.Citext
+  contactPhone       String?   @db.VarChar(32)
+  playingRoles       Json      @default("[]")
+  battingStyle       String?   @db.VarChar(80)
+  bowlingStyle       String?   @db.VarChar(80)
+  footballPosition   String?   @db.VarChar(80)
+  privacy            Json      @default("{}")
+  metadata           Json      @default("{}")
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   rosters      TeamRoster[]
-  profilePhoto FileAsset? @relation("PlayerPhoto", fields: [profilePhotoFileId], references: [id], onDelete: SetNull)
+  profilePhoto FileAsset?   @relation("PlayerPhoto", fields: [profilePhotoFileId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, externalRef])
   @@index([organizationId, displayName])
@@ -579,24 +582,24 @@ model Player {
 }
 
 model TeamRoster {
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @db.Uuid
-  tournamentId   String       @db.Uuid
-  teamId         String       @db.Uuid
-  playerId       String       @db.Uuid
-  shirtNumber    String?      @db.VarChar(12)
-  jerseyNumber   Int?
-  roleLabel      String?      @db.VarChar(80)
-  isCaptain      Boolean      @default(false)
-  isViceCaptain  Boolean      @default(false)
-  isWicketkeeper Boolean      @default(false)
-  startingEligible Boolean    @default(true)
-  status         RosterStatus @default(ACTIVE)
-  joinedAt       DateTime?    @db.Timestamptz(3)
-  releasedAt     DateTime?    @db.Timestamptz(3)
-  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
-  deletedAt      DateTime?    @db.Timestamptz(3)
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  tournamentId     String       @db.Uuid
+  teamId           String       @db.Uuid
+  playerId         String       @db.Uuid
+  shirtNumber      String?      @db.VarChar(12)
+  jerseyNumber     Int?
+  roleLabel        String?      @db.VarChar(80)
+  isCaptain        Boolean      @default(false)
+  isViceCaptain    Boolean      @default(false)
+  isWicketkeeper   Boolean      @default(false)
+  startingEligible Boolean      @default(true)
+  status           RosterStatus @default(ACTIVE)
+  joinedAt         DateTime?    @db.Timestamptz(3)
+  releasedAt       DateTime?    @db.Timestamptz(3)
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?    @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   tournament   Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
@@ -676,22 +679,65 @@ model Match {
   updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
   deletedAt         DateTime?   @db.Timestamptz(3)
 
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  tournament   Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
-  sport        Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
-  venue        Venue?             @relation(fields: [venueId], references: [id], onDelete: Restrict)
-  participants MatchParticipant[]
-  assignments  MatchAssignment[]
-  events       MatchEvent[]
-  snapshots    MatchSnapshot[]
-  dependenciesFrom MatchDependency[] @relation("DependencySuccessor")
-  dependenciesTo   MatchDependency[] @relation("DependencyPredecessor")
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tournament       Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  sport            Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  venue            Venue?             @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  participants     MatchParticipant[]
+  assignments      MatchAssignment[]
+  events           MatchEvent[]
+  snapshots        MatchSnapshot[]
+  dependenciesFrom MatchDependency[]  @relation("DependencySuccessor")
+  dependenciesTo   MatchDependency[]  @relation("DependencyPredecessor")
+  overlayAccesses  OverlayAccess[]
 
   @@unique([tournamentId, code])
   @@index([organizationId, status, deletedAt])
   @@index([organizationId, tournamentId, scheduledAt])
   @@index([organizationId, sportId, status])
   @@index([venueId, scheduledAt])
+}
+
+model OverlayAccess {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  tournamentId   String    @db.Uuid
+  matchId        String    @db.Uuid
+  tokenHash      String    @unique @db.Char(64)
+  tokenHint      String    @db.VarChar(12)
+  enabled        Boolean   @default(true)
+  expiresAt      DateTime? @db.Timestamptz(3)
+  configuration  Json      @default("{}")
+  createdById    String?   @db.Uuid
+  rotatedAt      DateTime? @db.Timestamptz(3)
+  revokedAt      DateTime? @db.Timestamptz(3)
+  lastUsedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tournament   Tournament       @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  match        Match            @relation(fields: [matchId], references: [id], onDelete: Restrict)
+  createdBy    User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  sessions     OverlaySession[]
+
+  @@index([organizationId, tournamentId, matchId])
+  @@index([matchId, enabled, revokedAt])
+  @@index([expiresAt])
+}
+
+model OverlaySession {
+  id             String    @id @default(uuid()) @db.Uuid
+  overlayId      String    @db.Uuid
+  clientNonce    String    @db.VarChar(80)
+  preview        Boolean   @default(false)
+  connectedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt     DateTime  @default(now()) @db.Timestamptz(3)
+  disconnectedAt DateTime? @db.Timestamptz(3)
+
+  overlay OverlayAccess @relation(fields: [overlayId], references: [id], onDelete: Cascade)
+
+  @@index([overlayId, connectedAt])
 }
 
 model MatchDependency {
@@ -833,8 +879,8 @@ model AuditLog {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  tournament   Tournament?  @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
-  actorUser    User?        @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  tournament   Tournament?   @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  actorUser    User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, createdAt])
   @@index([organizationId, entityType, entityId])
@@ -859,14 +905,14 @@ model FileAsset {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  tournament   Tournament?  @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
-  uploadedBy   User?        @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
-  teamLogos    Team[]       @relation("TeamLogo")
-  playerPhotos Player[]     @relation("PlayerPhoto")
-  tournamentLogos Tournament[] @relation("TournamentLogo")
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tournament       Tournament?  @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  uploadedBy       User?        @relation("FileUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  teamLogos        Team[]       @relation("TeamLogo")
+  playerPhotos     Player[]     @relation("PlayerPhoto")
+  tournamentLogos  Tournament[] @relation("TournamentLogo")
   tournamentCovers Tournament[] @relation("TournamentCover")
-  tournamentRules Tournament[] @relation("TournamentRules")
+  tournamentRules  Tournament[] @relation("TournamentRules")
 
   @@index([organizationId, deletedAt])
   @@index([organizationId, ownerType, ownerId])

@@ -23,6 +23,7 @@
     "@playsync/cricket-engine": "workspace:*",
     "@playsync/database": "workspace:*",
     "@playsync/fixture-engine": "workspace:*",
+    "@playsync/overlay-sdk": "workspace:*",
     "@playsync/shared-types": "workspace:*",
     "cookie-parser": "1.4.7",
     "ioredis": "catalog:",

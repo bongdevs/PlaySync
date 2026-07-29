@@ -206,6 +206,12 @@ export function TournamentDetailClient({
             View public page
           </Button>
         ) : null}
+        <Button
+          variant="outline"
+          onClick={() => router.push(`/dashboard/tournaments/${tournamentId}/overlays`)}
+        >
+          Overlay studio
+        </Button>
       </div>
       {error ? (
         <p className="form-notice form-notice--error" role="alert">

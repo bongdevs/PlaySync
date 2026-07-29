@@ -44,6 +44,7 @@ const permissions = [
   ['fixtures.read', 'View tournament fixtures and calendars.'],
   ['fixtures.manage', 'Create and edit tournament matches and assignments.'],
   ['fixtures.generate', 'Generate and regenerate tournament fixtures.'],
+  ['overlays.manage', 'Issue, rotate, disable, and configure read-only broadcast overlays.'],
 ] as const;
 
 const allPermissionCodes = permissions.map(([code]) => code);
@@ -69,6 +70,7 @@ const roles = [
       'fixtures.read',
       'fixtures.manage',
       'fixtures.generate',
+      'overlays.manage',
     ],
   ],
   [
@@ -76,7 +78,11 @@ const roles = [
     'Scorer',
     ['organization.read', 'tournaments.read', 'fixtures.read', 'fixtures.manage'],
   ],
-  ['STREAM_OPERATOR', 'Stream operator', ['organization.read', 'tournaments.read']],
+  [
+    'STREAM_OPERATOR',
+    'Stream operator',
+    ['organization.read', 'tournaments.read', 'fixtures.read', 'overlays.manage'],
+  ],
   ['TEAM_MANAGER', 'Team manager', ['organization.read', 'tournaments.read']],
   ['VIEWER', 'Viewer', ['organization.read', 'tournaments.read']],
 ] as const;

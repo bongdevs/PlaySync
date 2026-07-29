@@ -7,28 +7,82 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { getApiConfig } from '@playsync/config';
 import { DatabaseService } from '../database/database.service.js';
+import { OverlayConnectionRegistry } from '../overlays/overlay-connection.registry.js';
+import { OverlayService } from '../overlays/overlay.service.js';
 
 @WebSocketGateway({
   namespace: '/matches',
-  cors: { origin: true, credentials: true },
+  cors: { origin: getApiConfig().socketAllowedOrigins, credentials: true },
   transports: ['websocket', 'polling'],
 })
 export class RealtimeGateway {
   private readonly logger = new Logger(RealtimeGateway.name);
   @WebSocketServer() server!: Server;
   private timer?: NodeJS.Timeout;
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly overlays: OverlayService,
+    private readonly overlayConnections: OverlayConnectionRegistry,
+  ) {}
 
   afterInit() {
     this.timer = setInterval(() => void this.dispatchOutbox(), 500);
   }
   handleConnection(client: Socket) {
     client.emit('realtime.ready', { heartbeatMs: 15_000 });
-    this.logger.log(JSON.stringify({ event: 'socket.connected', socketId: client.id }));
+    this.logger.log(JSON.stringify({ event: 'socket.connected' }));
   }
   handleDisconnect(client: Socket) {
-    this.logger.log(JSON.stringify({ event: 'socket.disconnected', socketId: client.id }));
+    const overlayId = client.data.overlayId as string | undefined;
+    const sessionId = client.data.overlaySessionId as string | undefined;
+    if (overlayId) this.overlayConnections.remove(overlayId, client);
+    if (sessionId) void this.overlays.closeSession(sessionId);
+    this.logger.log(
+      JSON.stringify({
+        event: 'socket.disconnected',
+        audience: overlayId ? 'overlay' : 'authenticated',
+      }),
+    );
+  }
+
+  @SubscribeMessage('overlay.subscribe')
+  async subscribeOverlay(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() body: { token?: string; clientNonce?: string; preview?: boolean },
+  ) {
+    if (!body.token || !body.clientNonce) return { ok: false, code: 'OVERLAY_TOKEN_REQUIRED' };
+    try {
+      const { overlay, sessionId } = await this.overlays.openSession(
+        body.token,
+        body.clientNonce,
+        Boolean(body.preview),
+      );
+      client.data.overlayId = overlay.id;
+      client.data.overlaySessionId = sessionId;
+      client.data.overlayToken = body.token;
+      this.overlayConnections.add(overlay.id, client);
+      await client.join(`overlay:${overlay.id}`);
+      client.emit('overlay.ready', { heartbeatMs: 15_000 });
+      return { ok: true };
+    } catch {
+      return { ok: false, code: 'OVERLAY_ACCESS_DENIED' };
+    }
+  }
+
+  @SubscribeMessage('overlay.heartbeat')
+  async overlayHeartbeat(@ConnectedSocket() client: Socket) {
+    const token = client.data.overlayToken as string | undefined;
+    if (!token) return { ok: false, code: 'OVERLAY_NOT_SUBSCRIBED' };
+    try {
+      await this.overlays.resolveToken(token);
+      return { ok: true };
+    } catch {
+      client.emit('overlay.revoked');
+      client.disconnect(true);
+      return { ok: false, code: 'OVERLAY_ACCESS_DENIED' };
+    }
   }
   @SubscribeMessage('match.subscribe')
   async subscribe(
@@ -68,6 +122,28 @@ export class RealtimeGateway {
         eventType: event.eventType,
         payload: event.payload,
       });
+      const overlayAccesses = await this.database.overlayAccess.findMany({
+        where: {
+          matchId: event.aggregateId,
+          enabled: true,
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: { id: true },
+      });
+      const payload = event.payload as {
+        sequence?: number;
+        eventType?: string;
+        payload?: Record<string, unknown>;
+      };
+      for (const overlay of overlayAccesses) {
+        this.server.to(`overlay:${overlay.id}`).emit('overlay.update', {
+          eventId: event.id,
+          sequence: payload.sequence ?? 0,
+          eventType: payload.eventType ?? event.eventType,
+          payload: payload.payload ?? {},
+        });
+      }
       await this.database.outboxEvent.update({
         where: { id: event.id },
         data: { status: 'PUBLISHED', publishedAt: new Date() },

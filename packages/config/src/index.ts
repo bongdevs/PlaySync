@@ -94,6 +94,7 @@ export type ApiConfig = Readonly<{
   };
   paymentProvider: 'fake';
   webUrl: string;
+  overlayUrl: string;
   auth: {
     tokenSecret: string;
     accessTokenTtlSeconds: number;
@@ -161,6 +162,7 @@ export function getApiConfig(): ApiConfig {
     },
     paymentProvider: parsed.PAYMENT_PROVIDER,
     webUrl: parsed.WEB_PUBLIC_URL,
+    overlayUrl: parsed.OVERLAY_PUBLIC_URL,
     auth: {
       tokenSecret: parsed.AUTH_TOKEN_SECRET,
       accessTokenTtlSeconds: parsed.ACCESS_TOKEN_TTL_SECONDS,

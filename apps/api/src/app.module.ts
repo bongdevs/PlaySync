@@ -13,6 +13,7 @@ import { TournamentModule } from './tournaments/tournament.module.js';
 import { ParticipantModule } from './participants/participant.module.js';
 import { FixtureModule } from './fixtures/fixture.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
+import { OverlayModule } from './overlays/overlay.module.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { RealtimeModule } from './realtime/realtime.module.js';
     TournamentModule,
     ParticipantModule,
     FixtureModule,
+    OverlayModule,
     RealtimeModule,
   ],
   providers: [

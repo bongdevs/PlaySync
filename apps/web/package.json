@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@playsync/config": "workspace:*",
+    "@playsync/overlay-sdk": "workspace:*",
     "@playsync/ui": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",

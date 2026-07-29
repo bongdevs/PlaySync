@@ -28,6 +28,8 @@ const requiredModels = [
   'MatchAssignment',
   'MatchEvent',
   'MatchSnapshot',
+  'OverlayAccess',
+  'OverlaySession',
   'AuditLog',
   'FileAsset',
   'Notification',
@@ -50,6 +52,7 @@ const tenantModels = [
   'MatchAssignment',
   'MatchEvent',
   'MatchSnapshot',
+  'OverlayAccess',
   'FileAsset',
   'Notification',
   'OutboxEvent',
@@ -178,6 +181,26 @@ describe('Prisma domain schema', () => {
     });
     expect(match?.fields.map((field) => field.name)).not.toEqual(
       expect.arrayContaining(['score', 'homeScore', 'awayScore', 'calculatedScore']),
+    );
+  });
+
+  it('stores only hashed, revocable overlay credentials and minimal sessions', () => {
+    const access = Prisma.dmmf.datamodel.models.find((model) => model.name === 'OverlayAccess');
+    const session = Prisma.dmmf.datamodel.models.find((model) => model.name === 'OverlaySession');
+    expect(access?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'tokenHash',
+        'tokenHint',
+        'enabled',
+        'expiresAt',
+        'configuration',
+        'rotatedAt',
+        'revokedAt',
+      ]),
+    );
+    expect(access?.fields.map((field) => field.name)).not.toContain('token');
+    expect(session?.fields.map((field) => field.name)).not.toEqual(
+      expect.arrayContaining(['ipAddress', 'userAgent']),
     );
   });
 

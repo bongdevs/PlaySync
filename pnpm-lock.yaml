@@ -161,6 +161,9 @@ importers:
       '@playsync/fixture-engine':
         specifier: workspace:*
         version: link:../../packages/fixture-engine
+      '@playsync/overlay-sdk':
+        specifier: workspace:*
+        version: link:../../packages/overlay-sdk
       '@playsync/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -234,6 +237,9 @@ importers:
       '@playsync/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@playsync/overlay-sdk':
+        specifier: workspace:*
+        version: link:../../packages/overlay-sdk
       '@playsync/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -246,6 +252,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.2.8(react@19.2.8)
+      socket.io-client:
+        specifier: ^4.8.3
+        version: 4.8.3
     devDependencies:
       '@playsync/typescript-config':
         specifier: workspace:*
@@ -329,6 +338,9 @@ importers:
       '@playsync/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@playsync/overlay-sdk':
+        specifier: workspace:*
+        version: link:../../packages/overlay-sdk
       '@playsync/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -520,6 +532,10 @@ importers:
         version: 3.2.4(@types/node@24.10.1)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.49.0)(tsx@4.21.0)
 
   packages/overlay-sdk:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
     devDependencies:
       '@playsync/typescript-config':
         specifier: workspace:*

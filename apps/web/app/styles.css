@@ -1,6 +1,89 @@
 @import 'tailwindcss';
 @import '@playsync/ui/styles.css';
 
+.overlay-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.overlay-studio-controls,
+.overlay-studio-preview {
+  display: grid;
+  gap: 1.25rem;
+}
+.overlay-url {
+  display: grid;
+  gap: 0.75rem;
+}
+.overlay-url code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 0.8rem;
+  color: var(--ps-accent);
+  background: var(--ps-ink);
+  border-radius: 0.45rem;
+  font-size: 0.75rem;
+}
+.overlay-token-status {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+.overlay-config-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+.overlay-preview-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  margin-bottom: 1rem;
+  background:
+    linear-gradient(45deg, #d8dede 25%, transparent 25%),
+    linear-gradient(-45deg, #d8dede 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d8dede 75%),
+    linear-gradient(-45deg, transparent 75%, #d8dede 75%);
+  background-color: #eef1f1;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+  background-size: 20px 20px;
+  border-radius: 0.55rem;
+}
+.overlay-preview-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.overlay-preview-empty {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 2rem;
+  color: #536164;
+  text-align: center;
+}
+.obs-steps {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.3rem;
+}
+@media (max-width: 62rem) {
+  .overlay-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 42rem) {
+  .overlay-config-form {
+    grid-template-columns: 1fr;
+  }
+}
+
 .auth-workflow,
 .settings-form {
   display: grid;

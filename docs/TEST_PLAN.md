@@ -194,3 +194,14 @@ Test event/outbox atomicity, duplicate command retries, stale versions, public/p
 authorization, join snapshots, reconnect snapshot recovery, outbox replay after restart, and the
 15-second REST fallback. Load checks should verify one dispatcher serves many viewers without
 linear database polling.
+
+## 17. Milestone 11 OBS overlay coverage
+
+Always-run tests cover the ten-route allowlist, bounded presentation configuration, animation
+event/sequence deduplication, hashed token schema, minimal session data, and immediate active
+socket disconnection on rotation or disable. Typecheck/build verify the organizer studio, public
+snapshot projection, token-authenticated Socket.IO subscription, and every dynamic overlay route.
+
+The Docker/browser/OBS gate follows [OBS_OVERLAYS.md](./OBS_OVERLAYS.md). It covers token issue,
+copy, rotation, enable/disable, expiry, local sponsor upload, all supported canvas dimensions,
+realtime scoring, reconnect snapshot recovery, animation replay prevention, and safe error display.
