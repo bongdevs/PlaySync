@@ -35,6 +35,7 @@
     "db:test:integration": "pnpm --filter @playsync/database test:integration",
     "db:studio": "pnpm --filter @playsync/database studio",
     "qa:e2e": "node scripts/qa-e2e.mjs",
+    "qa:browser": "pnpm --filter @playsync/e2e e2e",
     "qa:expiry": "pnpm --filter @playsync/database qa:expiry",
     "qa:load": "pnpm --filter @playsync/web qa:load",
     "backup:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-local.ps1",

@@ -24,3 +24,7 @@ Thumbs.db
 
 # Local AI tool state
 .commandcode/
+
+# Playwright output
+apps/e2e/test-results/
+apps/e2e/playwright-report/

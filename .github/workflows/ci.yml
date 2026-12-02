@@ -101,8 +101,9 @@ jobs:
           nohup pnpm --filter @playsync/api start > api.log 2>&1 &
           nohup pnpm --filter @playsync/worker start > worker.log 2>&1 &
           nohup pnpm --filter @playsync/web start > web.log 2>&1 &
+          nohup pnpm --filter @playsync/scorer start > scorer.log 2>&1 &
           nohup pnpm --filter @playsync/overlay start > overlay.log 2>&1 &
-          for url in http://localhost:4000/health http://localhost:3000 http://localhost:3002; do
+          for url in http://localhost:4000/health http://localhost:3000 http://localhost:3001 http://localhost:3002; do
             for attempt in $(seq 1 60); do curl --fail --silent "$url" >/dev/null && break || sleep 1; done
             curl --fail --silent "$url" >/dev/null
           done
@@ -111,6 +112,12 @@ jobs:
         run: |
           pnpm qa:e2e
           pnpm qa:load
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @playsync/e2e exec playwright install --with-deps chromium
+
+      - name: Run browser journeys
+        run: pnpm --filter @playsync/e2e e2e
 
       - name: Upload QA evidence
         if: always()
@@ -123,4 +130,7 @@ jobs:
             api.log
             worker.log
             web.log
+            scorer.log
             overlay.log
+            apps/e2e/test-results
+            apps/e2e/playwright-report
