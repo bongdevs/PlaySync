@@ -30,10 +30,18 @@ const requiredModels = [
   'MatchSnapshot',
   'OverlayAccess',
   'OverlaySession',
+  'CricketMatchResult',
+  'CricketTeamStanding',
+  'CricketPlayerStatistic',
+  'CricketTournamentOutcome',
   'AuditLog',
   'FileAsset',
   'Notification',
   'OutboxEvent',
+  'EntitlementFeature',
+  'EntitlementPlan',
+  'TournamentEntitlement',
+  'EntitlementUsageLedger',
 ] as const;
 
 const tenantModels = [
@@ -53,15 +61,54 @@ const tenantModels = [
   'MatchEvent',
   'MatchSnapshot',
   'OverlayAccess',
+  'CricketMatchResult',
+  'CricketTeamStanding',
+  'CricketPlayerStatistic',
+  'CricketTournamentOutcome',
   'FileAsset',
   'Notification',
   'OutboxEvent',
+  'TournamentEntitlement',
+  'EntitlementUsageLedger',
 ] as const;
 
 describe('Prisma domain schema', () => {
   it('contains every Milestone 3 entity', () => {
     const names = Prisma.dmmf.datamodel.models.map((model) => model.name);
     expect(names).toEqual(expect.arrayContaining([...requiredModels]));
+  });
+
+  it('defines tournament-scoped entitlement history and an idempotent usage ledger', () => {
+    const entitlement = Prisma.dmmf.datamodel.models.find(
+      (model) => model.name === 'TournamentEntitlement',
+    );
+    const usage = Prisma.dmmf.datamodel.models.find(
+      (model) => model.name === 'EntitlementUsageLedger',
+    );
+    expect(entitlement?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'tournamentId',
+        'planId',
+        'status',
+        'startsAt',
+        'expiresAt',
+        'maxMatches',
+        'entitlements',
+        'supersedesId',
+      ]),
+    );
+    expect(usage?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'tournamentId',
+        'entitlementId',
+        'matchId',
+        'type',
+        'matchDelta',
+        'usedMatchesAfter',
+        'idempotencyKey',
+      ]),
+    );
+    expect(usage?.uniqueFields).toContainEqual(['entitlementId', 'matchId', 'type']);
   });
 
   it('requires direct organization ownership on tenant models', () => {
@@ -201,6 +248,51 @@ describe('Prisma domain schema', () => {
     expect(access?.fields.map((field) => field.name)).not.toContain('token');
     expect(session?.fields.map((field) => field.name)).not.toEqual(
       expect.arrayContaining(['ipAddress', 'userAgent']),
+    );
+  });
+
+  it('stores rebuildable cricket projections without accepting totals on match results', () => {
+    const result = Prisma.dmmf.datamodel.models.find(
+      (model) => model.name === 'CricketMatchResult',
+    );
+    const standing = Prisma.dmmf.datamodel.models.find(
+      (model) => model.name === 'CricketTeamStanding',
+    );
+    const player = Prisma.dmmf.datamodel.models.find(
+      (model) => model.name === 'CricketPlayerStatistic',
+    );
+    expect(result?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'matchId',
+        'outcome',
+        'winnerTeamId',
+        'playerOfMatchId',
+        'sourceSequence',
+        'confirmedById',
+      ]),
+    );
+    expect(result?.fields.map((field) => field.name)).not.toEqual(
+      expect.arrayContaining(['runsFor', 'runsAgainst', 'points', 'netRunRate']),
+    );
+    expect(standing?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'points',
+        'legalBallsFor',
+        'legalBallsAgainst',
+        'netRunRate',
+        'projectionVersion',
+      ]),
+    );
+    expect(player?.fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining([
+        'runs',
+        'wickets',
+        'maidens',
+        'catches',
+        'stumpings',
+        'runOuts',
+        'projectionVersion',
+      ]),
     );
   });
 

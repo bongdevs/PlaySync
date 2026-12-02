@@ -299,6 +299,8 @@ function DialogSurface({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  if (!open) return null;
+
   return (
     <dialog
       ref={dialogRef}
@@ -630,9 +632,16 @@ export function Card({
   description,
   children,
   className,
-}: Readonly<{ title?: string; description?: string; children: ReactNode; className?: string }>) {
+  id,
+}: Readonly<{
+  title?: string;
+  description?: string;
+  children: ReactNode;
+  className?: string;
+  id?: string;
+}>) {
   return (
-    <section className={cx('ps-card', className)}>
+    <section className={cx('ps-card', className)} id={id}>
       {title || description ? (
         <header className="ps-card__header">
           {title ? <h2>{title}</h2> : null}
@@ -813,6 +822,12 @@ export function DashboardSidebar({
   open?: boolean;
   onClose?: () => void;
 }) {
+  const [currentPath, setCurrentPath] = useState('');
+
+  useEffect(() => {
+    setCurrentPath(globalThis.location?.pathname ?? '');
+  }, []);
+
   return (
     <>
       <button
@@ -827,17 +842,25 @@ export function DashboardSidebar({
           <strong>{label}</strong>
         </a>
         <nav>
-          {items.map((item) => (
-            <a
-              href={item.href}
-              key={item.label}
-              className={cx(item.active && 'is-active')}
-              aria-current={item.active ? 'page' : undefined}
-            >
-              <span aria-hidden="true">{item.icon ?? '•'}</span>
-              {item.label}
-            </a>
-          ))}
+          <span className="ps-sidebar__section-label">Workspace</span>
+          {items.map((item) => {
+            const isActive =
+              item.active ||
+              (item.href === '/dashboard'
+                ? currentPath === item.href
+                : currentPath.startsWith(item.href));
+            return (
+              <a
+                href={item.href}
+                key={item.label}
+                className={cx(isActive && 'is-active')}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <span aria-hidden="true">{item.icon ?? '•'}</span>
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
         {footer ? <div className="ps-sidebar__footer">{footer}</div> : null}
       </aside>
@@ -864,9 +887,8 @@ export function MobileBottomNavigation({ items }: { items: NavItem[] }) {
 }
 
 const defaultDashboardItems: NavItem[] = [
-  { label: 'Access & members', href: '/dashboard', icon: '⌂' },
-  { label: 'Tournaments', href: '/dashboard/tournaments', icon: '◎' },
-  { label: 'Participants', href: '/dashboard/participants', icon: '☆' },
+  { label: 'Overview', href: '/dashboard', icon: 'O' },
+  { label: 'Tournaments & matches', href: '/dashboard/tournaments', icon: 'T' },
 ];
 
 export function OrganizerDashboardShell({
@@ -876,13 +898,26 @@ export function OrganizerDashboardShell({
   const [open, setOpen] = useState(false);
   return (
     <div className="ps-dashboard-shell">
-      <DashboardSidebar items={defaultDashboardItems} open={open} onClose={() => setOpen(false)} />
+      <DashboardSidebar
+        items={defaultDashboardItems}
+        open={open}
+        onClose={() => setOpen(false)}
+        footer={
+          <div className="ps-workspace-status">
+            <span aria-hidden="true" />
+            <div>
+              <strong>Local workspace</strong>
+              <small>Private development environment</small>
+            </div>
+          </div>
+        }
+      />
       <main className="ps-dashboard-main">
         <Header
           title={title}
           eyebrow="Organizer workspace"
           onMenuClick={() => setOpen(true)}
-          actions={<Badge tone="success">Local</Badge>}
+          actions={<Badge tone="success">System ready</Badge>}
         />
         <div className="ps-dashboard-content">{children}</div>
       </main>
@@ -969,7 +1004,7 @@ export function AuthenticationShell({
         <div>
           <Badge tone="live">LIVE PLATFORM</Badge>
           <h1>One match. Every screen. Perfectly in sync.</h1>
-          <p>টুর্নামেন্ট, লাইভ স্কোর ও সম্প্রচার—সবকিছু এক জায়গায়।</p>
+          <p>Run tournaments, live scores, and broadcasts from one dependable workspace.</p>
         </div>
       </section>
       <section className="ps-auth-panel">
@@ -991,8 +1026,10 @@ export function AuthenticationShell({
 export function PublicTournamentShell({
   tournament,
   status,
+  slug,
   children,
-}: Readonly<{ tournament: string; status?: string; children: ReactNode }>) {
+}: Readonly<{ tournament: string; status?: string; slug?: string; children: ReactNode }>) {
+  const tournamentBase = slug ? `/tournaments/${encodeURIComponent(slug)}` : '';
   return (
     <div className="ps-tournament-shell">
       <header className="ps-tournament-header">
@@ -1005,9 +1042,9 @@ export function PublicTournamentShell({
           {status ? <Badge tone={status === 'ACTIVE' ? 'live' : 'brand'}>{status}</Badge> : null}
         </div>
         <nav aria-label="Tournament navigation">
-          <a href="#overview">Overview</a>
-          <a href="#schedule">Dates</a>
-          <a href="#contact">Contact</a>
+          <a href={slug ? tournamentBase : '#overview'}>Overview</a>
+          <a href={slug ? `${tournamentBase}/fixtures` : '#schedule'}>Fixtures</a>
+          <a href={slug ? `${tournamentBase}/standings` : '#contact'}>Standings</a>
         </nav>
       </header>
       <main>{children}</main>

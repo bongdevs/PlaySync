@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isAbsolute, resolve } from 'node:path';
 
 const url = z.url();
 const port = z.coerce.number().int().min(1).max(65_535);
@@ -36,6 +37,7 @@ const baseSchema = z.object({
 });
 
 const apiSchema = baseSchema.extend({
+  WORKSPACE_ROOT: z.string().min(1).default('../..'),
   DATABASE_URL: z
     .url()
     .default(
@@ -59,6 +61,8 @@ const apiSchema = baseSchema.extend({
   COOKIE_SECURE: z.stringbool().default(false),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).max(25_000_000).default(10_000_000),
+  THROTTLE_TTL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  THROTTLE_LIMIT: z.coerce.number().int().min(1).max(100_000).default(120),
 });
 
 export type FrontendKind = 'web' | 'scorer' | 'overlay';
@@ -106,6 +110,10 @@ export type ApiConfig = Readonly<{
     cookieSameSite: 'lax' | 'strict' | 'none';
     maxUploadBytes: number;
   };
+  throttle: {
+    ttlMs: number;
+    limit: number;
+  };
 }>;
 
 function environment(): NodeJS.ProcessEnv {
@@ -140,6 +148,9 @@ export function getFrontendConfig(kind: FrontendKind): FrontendConfig {
 
 export function getApiConfig(): ApiConfig {
   const parsed = apiSchema.parse(environment());
+  const storageRoot = isAbsolute(parsed.LOCAL_STORAGE_ROOT)
+    ? parsed.LOCAL_STORAGE_ROOT
+    : resolve(parsed.WORKSPACE_ROOT, parsed.LOCAL_STORAGE_ROOT);
   return Object.freeze({
     nodeEnv: parsed.NODE_ENV,
     host: parsed.HOST,
@@ -157,7 +168,7 @@ export function getApiConfig(): ApiConfig {
     },
     storage: {
       driver: parsed.STORAGE_DRIVER,
-      localRoot: parsed.LOCAL_STORAGE_ROOT,
+      localRoot: storageRoot,
       publicBaseUrl: parsed.LOCAL_STORAGE_PUBLIC_BASE_URL,
     },
     paymentProvider: parsed.PAYMENT_PROVIDER,
@@ -173,6 +184,10 @@ export function getApiConfig(): ApiConfig {
       cookieSecure: parsed.COOKIE_SECURE,
       cookieSameSite: parsed.COOKIE_SAME_SITE,
       maxUploadBytes: parsed.MAX_UPLOAD_BYTES,
+    },
+    throttle: {
+      ttlMs: parsed.THROTTLE_TTL_MS,
+      limit: parsed.THROTTLE_LIMIT,
     },
   });
 }

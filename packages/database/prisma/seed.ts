@@ -45,6 +45,9 @@ const permissions = [
   ['fixtures.manage', 'Create and edit tournament matches and assignments.'],
   ['fixtures.generate', 'Generate and regenerate tournament fixtures.'],
   ['overlays.manage', 'Issue, rotate, disable, and configure read-only broadcast overlays.'],
+  ['statistics.read', 'View private cricket standings and statistics.'],
+  ['statistics.manage', 'Configure standings, confirm results, and complete tournaments.'],
+  ['statistics.rebuild', 'Administratively rebuild cricket projections from source events.'],
 ] as const;
 
 const allPermissionCodes = permissions.map(([code]) => code);
@@ -71,20 +74,28 @@ const roles = [
       'fixtures.manage',
       'fixtures.generate',
       'overlays.manage',
+      'statistics.read',
+      'statistics.manage',
     ],
   ],
   [
     'SCORER',
     'Scorer',
-    ['organization.read', 'tournaments.read', 'fixtures.read', 'fixtures.manage'],
+    [
+      'organization.read',
+      'tournaments.read',
+      'fixtures.read',
+      'fixtures.manage',
+      'statistics.read',
+    ],
   ],
   [
     'STREAM_OPERATOR',
     'Stream operator',
     ['organization.read', 'tournaments.read', 'fixtures.read', 'overlays.manage'],
   ],
-  ['TEAM_MANAGER', 'Team manager', ['organization.read', 'tournaments.read']],
-  ['VIEWER', 'Viewer', ['organization.read', 'tournaments.read']],
+  ['TEAM_MANAGER', 'Team manager', ['organization.read', 'tournaments.read', 'statistics.read']],
+  ['VIEWER', 'Viewer', ['organization.read', 'tournaments.read', 'statistics.read']],
 ] as const;
 
 async function seed() {
@@ -137,6 +148,30 @@ async function seed() {
     await prisma.rolePermission.createMany({
       data: matching.map(({ id }) => ({ roleId: role.id, permissionId: id })),
       skipDuplicates: true,
+    });
+  }
+
+  for (const flag of [
+    {
+      key: 'support_access_enabled',
+      description: 'Allow audited, reason-required, time-limited support access grants.',
+      enabled: true,
+    },
+    {
+      key: 'manual_payment_review',
+      description: 'Allow separately authorized platform administrators to review local payments.',
+      enabled: true,
+    },
+    {
+      key: 'system_announcements',
+      description: 'Allow platform announcements to be drafted and published.',
+      enabled: true,
+    },
+  ]) {
+    await prisma.featureFlag.upsert({
+      where: { key: flag.key },
+      create: { ...flag, rules: {} },
+      update: { description: flag.description },
     });
   }
 }

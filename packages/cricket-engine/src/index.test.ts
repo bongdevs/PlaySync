@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculatePlayerStatistics,
+  calculateStandings,
   createInitialState,
+  defaultStandingsConfig,
+  deriveMatchOutcome,
   executeCommand,
   project,
   rebuild,
+  reverse,
   type CricketCommand,
   type CricketEvent,
 } from './index.js';
@@ -111,6 +116,41 @@ describe('cricket event sourced engine', () => {
     expect(project(rebuild(events, { overs: 2 })).score).toBe(6);
     expect(state.version).toBe(5);
   });
+  it('rebuilds an audit-safe reversal without deleting the original event', () => {
+    const state = setup();
+    const deliveryResult = executeCommand(state, {
+      commandId: 'six-to-reverse',
+      expectedVersion: state.version,
+      type: 'RECORD_DELIVERY',
+      payload: { runs: 6 },
+    });
+    const baseEvents = [
+      ...Array.from({ length: 4 }, (_value, index) => ({
+        sequence: index + 1,
+        id: `setup-${index + 1}`,
+        commandId: `setup-${index + 1}`,
+        type: ['START_MATCH', 'START_INNINGS', 'SELECT_OPENING_BATTERS', 'SELECT_BOWLER'][
+          index
+        ] as CricketEvent['type'],
+        version: 1,
+        payload:
+          index === 1
+            ? { batting: 'A' }
+            : index === 2
+              ? { striker: 'b1', nonStriker: 'b2' }
+              : index === 3
+                ? { bowler: 'w1' }
+                : {},
+        occurredAt: new Date(0).toISOString(),
+      })),
+      deliveryResult.event!,
+    ];
+    const events = reverse(baseEvents, 'six-to-reverse', { overs: 2 });
+    const rebuilt = rebuild(events, { overs: 2 });
+    expect(events).toHaveLength(6);
+    expect(project(rebuilt).score).toBe(0);
+    expect(rebuilt.version).toBe(6);
+  });
   it('supports target reaching on a no-ball and ties', () => {
     let state = setup();
     state = delivery(state, { noBall: true, runs: 2 });
@@ -120,5 +160,106 @@ describe('cricket event sourced engine', () => {
     state = run(state, 'SELECT_OPENING_BATTERS', { striker: 'x', nonStriker: 'y' });
     state = run(state, 'SELECT_BOWLER', { bowler: 'z' });
     expect(project(state).target).toBe(4);
+  });
+});
+
+const statisticEvent = (
+  sequence: number,
+  type: CricketEvent['type'],
+  payload: Record<string, unknown> = {},
+): CricketEvent => ({
+  sequence,
+  id: `event-${sequence}`,
+  commandId: `00000000-0000-4000-8000-${String(sequence).padStart(12, '0')}`,
+  type,
+  version: 1,
+  payload,
+  occurredAt: '2026-07-29T00:00:00.000Z',
+});
+
+const completedMatch = (
+  id: string,
+  firstRuns: number,
+  secondRuns: number,
+  options: { caught?: boolean; secondEnded?: boolean } = {},
+) => ({
+  id,
+  homeTeamId: 'team-a',
+  awayTeamId: 'team-b',
+  status: 'COMPLETED',
+  settings: { overs: 1 },
+  events: [
+    statisticEvent(1, 'START_MATCH'),
+    statisticEvent(2, 'START_INNINGS', { batting: 'A' }),
+    statisticEvent(3, 'SELECT_OPENING_BATTERS', { striker: 'a1', nonStriker: 'a2' }),
+    statisticEvent(4, 'SELECT_BOWLER', { bowler: 'b1' }),
+    statisticEvent(5, 'RECORD_DELIVERY', { runs: firstRuns }),
+    statisticEvent(6, 'END_INNINGS'),
+    statisticEvent(7, 'START_INNINGS', { batting: 'B' }),
+    statisticEvent(8, 'SELECT_OPENING_BATTERS', { striker: 'b2', nonStriker: 'b3' }),
+    statisticEvent(9, 'SELECT_BOWLER', { bowler: 'a3' }),
+    statisticEvent(10, 'RECORD_DELIVERY', {
+      runs: secondRuns,
+      ...(options.caught ? { wicket: 'CAUGHT', fielderId: 'a4' } : {}),
+    }),
+    ...(options.secondEnded === false ? [] : [statisticEvent(11, 'END_INNINGS')]),
+    statisticEvent(options.secondEnded === false ? 11 : 12, 'COMPLETE_MATCH'),
+  ],
+});
+
+describe('tournament cricket projections', () => {
+  it('does not count an incomplete innings as a result', () => {
+    const source = completedMatch('incomplete', 5, 3, { secondEnded: false });
+    expect(deriveMatchOutcome(source)).toMatchObject({
+      kind: 'INCOMPLETE',
+      reason: 'An innings is still incomplete.',
+    });
+    expect(calculateStandings(['team-a', 'team-b'], [source])[0]?.played).toBe(0);
+  });
+
+  it('awards no-result points without adding NRR for an abandoned match', () => {
+    const source = {
+      id: 'abandoned',
+      homeTeamId: 'team-a',
+      awayTeamId: 'team-b',
+      status: 'ABANDONED',
+      settings: { overs: 1 },
+      events: [statisticEvent(1, 'ABANDON_MATCH')],
+    };
+    const rows = calculateStandings(['team-a', 'team-b'], [source]);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ played: 1, noResults: 1, points: 1, nrr: 0 }),
+      ]),
+    );
+  });
+
+  it('records a tie and derives fielding statistics', () => {
+    const source = completedMatch('tie', 4, 4, { caught: true });
+    const rows = calculateStandings(['team-a', 'team-b'], [source]);
+    expect(rows.every((row) => row.tied === 1 && row.points === 1)).toBe(true);
+    expect(rows.find((row) => row.teamId === 'team-a')?.runsFor).toBe(4);
+    expect(calculatePlayerStatistics([source]).find((row) => row.playerId === 'a4')?.catches).toBe(
+      1,
+    );
+  });
+
+  it('uses configured walkover points and excludes walkovers from NRR', () => {
+    const source = {
+      id: 'walkover',
+      homeTeamId: 'team-a',
+      awayTeamId: 'team-b',
+      status: 'COMPLETED',
+      walkoverTeamId: 'team-b',
+      settings: { overs: 20 },
+      events: [],
+    };
+    const rows = calculateStandings(['team-a', 'team-b'], [source], {
+      ...defaultStandingsConfig,
+      walkoverWinPoints: 3,
+      walkoverLossPoints: -1,
+    });
+    expect(rows[0]).toMatchObject({ teamId: 'team-b', won: 1, points: 3, nrr: 0 });
+    expect(rows[1]).toMatchObject({ teamId: 'team-a', lost: 1, points: -1, nrr: 0 });
   });
 });

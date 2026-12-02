@@ -64,6 +64,8 @@ export type BowlerStats = {
   legalBalls: number;
   wides: number;
   noBalls: number;
+  maidens: number;
+  currentOverRuns: number;
 };
 export type Partnership = { runs: number; balls: number; batters: [string, string] };
 export type InningsState = {
@@ -154,12 +156,35 @@ function ensureBatter(i: InningsState, id: string) {
   i.batters[id] ??= { runs: 0, balls: 0, fours: 0, sixes: 0, out: false };
 }
 function ensureBowler(i: InningsState, id: string) {
-  i.bowlers[id] ??= { runs: 0, wickets: 0, legalBalls: 0, wides: 0, noBalls: 0 };
+  i.bowlers[id] ??= {
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    wides: 0,
+    noBalls: 0,
+    maidens: 0,
+    currentOverRuns: 0,
+  };
 }
 function rotate(i: InningsState) {
   const s = i.striker;
   i.striker = i.nonStriker;
   i.nonStriker = s;
+}
+
+function deriveResult(state: CricketState): CricketState['result'] {
+  const [first, second] = state.innings;
+  if (!first || !second) return { noResult: true };
+  if (first.score === second.score) return { tie: true };
+  if (second.score > first.score) {
+    const remaining = Math.max(0, 10 - second.wickets);
+    return {
+      winner: second.batting,
+      margin: `${remaining} wicket${remaining === 1 ? '' : 's'}`,
+    };
+  }
+  const runs = first.score - second.score;
+  return { winner: first.batting, margin: `${runs} run${runs === 1 ? '' : 's'}` };
 }
 
 export function reduce(state: CricketState, event: CricketEvent): CricketState {
@@ -226,7 +251,9 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       i.extras.byes += byes;
       i.extras.legByes += legByes;
       i.extras.penalty += penalty;
-      bowler.runs += total - penalty - byes - legByes;
+      const conceded = total - penalty - byes - legByes;
+      bowler.runs += conceded;
+      bowler.currentOverRuns += conceded;
       bowler.wides += wides;
       bowler.noBalls += noBall ? 1 : 0;
       batter.runs += runs;
@@ -262,6 +289,8 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       }
       if (runs % 2 === 1) rotate(i);
       if (legal && i.legalBalls % next.settings.ballsPerOver === 0) {
+        if (bowler.currentOverRuns === 0) bowler.maidens++;
+        bowler.currentOverRuns = 0;
         if (i.currentPartnership) i.partnerships.push(i.currentPartnership);
         i.currentPartnership =
           i.striker && i.nonStriker
@@ -308,6 +337,7 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       break;
     case 'COMPLETE_MATCH':
       next.status = 'COMPLETED';
+      next.result ??= deriveResult(next);
       break;
     case 'REVERSE_EVENT':
       break;
@@ -356,7 +386,20 @@ export function executeCommand(
 }
 
 export function rebuild(events: readonly CricketEvent[], settings: MatchSettings): CricketState {
-  return events.reduce((state, event) => reduce(state, event), createInitialState(settings));
+  const ordered = [...events].sort((left, right) => left.sequence - right.sequence);
+  const reversed = new Set<number>();
+  for (const event of ordered) {
+    if (event.type === 'REVERSE_EVENT') {
+      const target = Number(event.payload.targetSequence);
+      if (Number.isInteger(target) && target > 0) reversed.add(target);
+    }
+  }
+  const state = ordered
+    .filter((event) => event.type !== 'REVERSE_EVENT' && !reversed.has(event.sequence))
+    .reduce((current, event) => reduce(current, event), createInitialState(settings));
+  for (const event of ordered) state.processedCommands[event.commandId] = event.sequence;
+  state.version = ordered.at(-1)?.sequence ?? 0;
+  return state;
 }
 
 export function reverse(
@@ -406,7 +449,21 @@ export function project(state: CricketState) {
     : '0.0';
   const previous = state.innings[0];
   const target = state.currentInnings === 1 && previous ? previous.score + 1 : undefined;
+  const oversText = (balls: number) =>
+    `${Math.floor(balls / state.settings.ballsPerOver)}.${balls % state.settings.ballsPerOver}`;
   return {
+    status: state.status,
+    inningsNumber: state.currentInnings === undefined ? 0 : state.currentInnings + 1,
+    battingSide: i?.batting,
+    inningsEnded: i?.ended ?? false,
+    maxOvers: state.settings.overs,
+    innings: state.innings.map((entry) => ({
+      batting: entry.batting,
+      score: entry.score,
+      wickets: entry.wickets,
+      overs: oversText(entry.legalBalls),
+      ended: entry.ended,
+    })),
     score: i?.score ?? 0,
     wickets: i?.wickets ?? 0,
     overs,
@@ -423,10 +480,88 @@ export function project(state: CricketState) {
     runRate: i && i.legalBalls ? (i.score * state.settings.ballsPerOver) / i.legalBalls : 0,
     target,
     requiredRunRate:
-      target && i && i.legalBalls < state.settings.overs * state.settings.ballsPerOver
-        ? ((target - i.score) * state.settings.ballsPerOver) /
+      state.status === 'LIVE' &&
+      target &&
+      i &&
+      !i.ended &&
+      i.legalBalls < state.settings.overs * state.settings.ballsPerOver
+        ? (Math.max(0, target - i.score) * state.settings.ballsPerOver) /
           (state.settings.overs * state.settings.ballsPerOver - i.legalBalls)
         : undefined,
     result: state.result,
   };
 }
+
+export type CommentaryEntry = {
+  sequence: number;
+  innings: number;
+  over: string;
+  batter?: string;
+  bowler?: string;
+  runs: number;
+  label: string;
+  wicket?: string;
+};
+
+/**
+ * Builds a newest-first ball-by-ball log from the effective (non-reversed) delivery events.
+ * Player identifiers are returned as-is so callers can resolve public display names.
+ */
+export function commentary(
+  events: readonly CricketEvent[],
+  settings: MatchSettings,
+  limit = 30,
+): CommentaryEntry[] {
+  const ordered = [...events].sort((left, right) => left.sequence - right.sequence);
+  const reversed = new Set<number>();
+  for (const event of ordered)
+    if (event.type === 'REVERSE_EVENT') reversed.add(Number(event.payload.targetSequence));
+  let state = createInitialState(settings);
+  const entries: CommentaryEntry[] = [];
+  for (const event of ordered) {
+    if (event.type === 'REVERSE_EVENT' || reversed.has(event.sequence)) continue;
+    const before =
+      state.currentInnings === undefined ? undefined : state.innings[state.currentInnings];
+    const batter = before?.striker;
+    const bowler = before?.bowler;
+    try {
+      state = reduce(state, event);
+    } catch {
+      continue;
+    }
+    if (event.type !== 'RECORD_DELIVERY' || state.currentInnings === undefined) continue;
+    const after = state.innings[state.currentInnings];
+    const p = event.payload;
+    const runs = Number(p.runs ?? 0);
+    const wides = Number(p.wides ?? 0);
+    const byes = Number(p.byes ?? 0);
+    const legByes = Number(p.legByes ?? 0);
+    const parts: string[] = [];
+    if (wides) parts.push(`${wides} wide${wides === 1 ? '' : 's'}`);
+    if (p.noBall) parts.push('no ball');
+    if (byes) parts.push(`${byes} bye${byes === 1 ? '' : 's'}`);
+    if (legByes) parts.push(`${legByes} leg bye${legByes === 1 ? '' : 's'}`);
+    if (runs === 4) parts.push('FOUR');
+    else if (runs === 6) parts.push('SIX');
+    else if (runs > 0) parts.push(`${runs} run${runs === 1 ? '' : 's'}`);
+    if (!parts.length && !p.wicket) parts.push('dot ball');
+    const legalAfter = after.legalBalls;
+    const legal = !wides && !p.noBall;
+    const ballIndex = legal ? legalAfter : legalAfter + 1;
+    const overNumber = Math.floor((ballIndex - 1) / state.settings.ballsPerOver);
+    const ball = ((ballIndex - 1) % state.settings.ballsPerOver) + 1;
+    entries.push({
+      sequence: event.sequence,
+      innings: state.currentInnings + 1,
+      over: `${overNumber}.${ball}`,
+      batter,
+      bowler,
+      runs: runs + wides + (p.noBall ? 1 : 0) + byes + legByes + Number(p.penalty ?? 0),
+      label: parts.join(', '),
+      wicket: typeof p.wicket === 'string' ? p.wicket : undefined,
+    });
+  }
+  return entries.reverse().slice(0, limit);
+}
+
+export * from './statistics.js';

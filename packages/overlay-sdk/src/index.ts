@@ -54,6 +54,11 @@ export type OverlayTeam = {
   players: OverlayPlayer[];
 };
 export type OverlayScore = {
+  sport?: 'cricket' | 'football';
+  /** Cricket only: 'A' is the first (home) participant, 'B' the second. */
+  battingSide?: 'A' | 'B' | undefined;
+  status?: string | undefined;
+  inningsNumber?: number | undefined;
   score: number;
   wickets: number;
   overs: string;
@@ -80,6 +85,31 @@ export type OverlayScore = {
         margin?: string | undefined;
       }
     | undefined;
+  football?:
+    | {
+        home: number;
+        away: number;
+        phase: string;
+        clock: string;
+        clockSeconds: number;
+        clockRunning: boolean;
+        lineups: Partial<Record<'HOME' | 'AWAY', { starters: string[]; substitutes: string[] }>>;
+        timeline: Array<{
+          sequence: number;
+          type: string;
+          side?: 'HOME' | 'AWAY';
+          playerId?: string;
+          relatedPlayerId?: string;
+          minute: number;
+        }>;
+        shootout: Record<'HOME' | 'AWAY', { scored: number; attempts: number }>;
+        result?: {
+          winner?: 'HOME' | 'AWAY';
+          draw: boolean;
+          decidedBy?: string;
+        };
+      }
+    | undefined;
 };
 export type OverlaySnapshot = {
   overlayId: string;
@@ -103,9 +133,13 @@ export type OverlaySnapshot = {
     lost: number;
     tied: number;
     points: number;
+    goalsFor?: number;
+    goalsAgainst?: number;
+    goalDifference?: number;
   }>;
   score: OverlayScore;
   sponsor: { name: string; logoUrl: string | null } | null;
+  sponsors: Array<{ name: string; logoUrl: string | null }>;
   generatedAt: string;
 };
 export type OverlayRealtimeEvent = {
@@ -114,6 +148,51 @@ export type OverlayRealtimeEvent = {
   eventType: string;
   payload: Record<string, unknown>;
 };
+
+type FootballOverlayProjection = {
+  score: Record<'HOME' | 'AWAY', number>;
+  phase: string;
+  clock: string;
+  clockSeconds: number;
+  clockRunning: boolean;
+  lineups: NonNullable<OverlayScore['football']>['lineups'];
+  timeline: NonNullable<OverlayScore['football']>['timeline'];
+  shootout: NonNullable<OverlayScore['football']>['shootout'];
+  result?: NonNullable<OverlayScore['football']>['result'] | undefined;
+};
+
+export function mapProjectionToOverlayScore(
+  sport: 'cricket' | 'football',
+  projection: OverlayScore | FootballOverlayProjection,
+): OverlayScore {
+  if (sport === 'cricket') {
+    const cricket = projection as OverlayScore;
+    return { ...cricket, sport: 'cricket' };
+  }
+  const football = projection as FootballOverlayProjection;
+  return {
+    sport: 'football',
+    score: 0,
+    wickets: 0,
+    overs: '0.0',
+    batters: {},
+    bowlers: {},
+    lastOver: [],
+    runRate: 0,
+    football: {
+      home: football.score.HOME,
+      away: football.score.AWAY,
+      phase: football.phase,
+      clock: football.clock,
+      clockSeconds: football.clockSeconds,
+      clockRunning: football.clockRunning,
+      lineups: football.lineups,
+      timeline: football.timeline,
+      shootout: football.shootout,
+      ...(football.result ? { result: football.result } : {}),
+    },
+  };
+}
 
 export class AnimationDeduplicator {
   private readonly seen = new Set<string>();
