@@ -250,7 +250,7 @@ export class OverlayService {
     const overlay = await this.requiredOrganizerOverlay(organizationId, tournamentId, matchId);
     const extension = file.mimetype === 'image/jpeg' ? 'jpg' : file.mimetype.split('/')[1];
     const key = `${organizationId}/overlays/${overlay.id}/${randomUUID()}-sponsor.${extension}`;
-    await this.storage.put(key, file.buffer);
+    await this.storage.put(key, file.buffer, file.mimetype);
     try {
       const asset = await this.database.fileAsset.create({
         data: {

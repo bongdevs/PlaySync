@@ -1,22 +1,9 @@
-import { unlink } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
 import type { PrismaClient } from '@playsync/database';
+import { recordJobFailure } from './job-failure.js';
 import type { WorkerDependency } from './worker-runtime.js';
 
 /** Removes one stored file; must tolerate files that are already gone. */
 export type FileRemover = (storageKey: string) => Promise<void>;
-
-/** Deletes files under the local storage root, refusing any key that escapes it. */
-export function localFileRemover(storageRoot: string): FileRemover {
-  const root = resolve(storageRoot);
-  return async (storageKey) => {
-    const target = resolve(root, storageKey);
-    if (!target.startsWith(`${root}${sep}`)) throw new Error('Storage key escapes the root.');
-    await unlink(target).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-  };
-}
 
 /**
  * Finalizes organizations whose recovery window has passed. Access is revoked and personal data
@@ -135,7 +122,10 @@ export function organizationRetentionDependency(
   removeFile?: FileRemover,
 ): WorkerDependency {
   let timer: ReturnType<typeof setInterval> | undefined;
-  const run = () => finalizeScheduledOrganizationDeletions(prisma, new Date(), removeFile);
+  const run = () =>
+    finalizeScheduledOrganizationDeletions(prisma, new Date(), removeFile).catch((error: unknown) =>
+      recordJobFailure(prisma, 'organization-retention', error),
+    );
   return {
     connect: async () => {
       await run();

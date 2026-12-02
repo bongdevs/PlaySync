@@ -1,41 +1,27 @@
 import { Injectable } from '@nestjs/common';
 import { getApiConfig } from '@playsync/config';
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
+import { createObjectStore, type ObjectStore } from '@playsync/storage';
 
 export abstract class StorageProvider {
-  abstract put(key: string, data: Uint8Array): Promise<void>;
+  abstract put(key: string, data: Uint8Array, contentType?: string): Promise<void>;
   abstract get(key: string): Promise<Buffer>;
   abstract delete(key: string): Promise<void>;
 }
 
+/** Local disk or any S3-compatible bucket, chosen by `STORAGE_DRIVER`. */
 @Injectable()
-export class LocalStorageProvider extends StorageProvider {
-  private readonly root = resolve(getApiConfig().storage.localRoot);
+export class ConfiguredStorageProvider extends StorageProvider {
+  private readonly store: ObjectStore = createObjectStore(getApiConfig().storage);
 
-  private path(key: string): string {
-    const target = resolve(this.root, key);
-    if (target !== this.root && !target.startsWith(`${this.root}${sep}`)) {
-      throw new Error('Storage key escapes the configured root.');
-    }
-    return target;
-  }
-
-  async put(key: string, data: Uint8Array): Promise<void> {
-    const target = this.path(key);
-    await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, data);
+  put(key: string, data: Uint8Array, contentType?: string): Promise<void> {
+    return this.store.put(key, data, contentType);
   }
 
   get(key: string): Promise<Buffer> {
-    return readFile(this.path(key));
+    return this.store.get(key);
   }
 
-  async delete(key: string): Promise<void> {
-    try {
-      await unlink(this.path(key));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+  delete(key: string): Promise<void> {
+    return this.store.delete(key);
   }
 }

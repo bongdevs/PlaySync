@@ -14,6 +14,7 @@
   "dependencies": {
     "@playsync/config": "workspace:*",
     "@playsync/database": "workspace:*",
+    "@playsync/storage": "workspace:*",
     "bullmq": "catalog:",
     "ioredis": "catalog:",
     "nodemailer": "9.0.3"

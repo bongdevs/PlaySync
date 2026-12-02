@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@playsync/database';
+import { recordJobFailure } from './job-failure.js';
 import type { WorkerDependency } from './worker-runtime.js';
 
 export async function expireEntitlements(prisma: PrismaClient, now = new Date()) {
@@ -51,25 +52,9 @@ export function entitlementExpiryDependency(
 ): WorkerDependency {
   let timer: NodeJS.Timeout | undefined;
   const run = () =>
-    expireEntitlements(prisma).catch(async (error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error(
-        JSON.stringify({
-          service: 'playsync-worker',
-          event: 'entitlement_expiry_failed',
-          message,
-        }),
-      );
-      await prisma.backgroundJobFailure
-        .create({
-          data: {
-            jobType: 'entitlement-expiry',
-            errorMessage: message.slice(0, 2000),
-            payloadSummary: { localWorker: true },
-          },
-        })
-        .catch(() => undefined);
-    });
+    expireEntitlements(prisma).catch((error: unknown) =>
+      recordJobFailure(prisma, 'entitlement-expiry', error),
+    );
   return {
     connect: async () => {
       await run();

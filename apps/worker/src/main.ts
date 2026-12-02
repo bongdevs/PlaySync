@@ -1,14 +1,26 @@
 import { getApiConfig } from '@playsync/config';
+import { createErrorReporter } from '@playsync/config/monitoring';
 import { createPrismaClient } from '@playsync/database';
+import { createObjectStore } from '@playsync/storage';
 import { Redis } from 'ioredis';
 
 import { WorkerRuntime, type WorkerDependency } from './worker-runtime.js';
 import { entitlementExpiryDependency } from './entitlement-expiry.js';
 import { notificationDeliveryDependency } from './notification-delivery.js';
-import { localFileRemover, organizationRetentionDependency } from './organization-retention.js';
+import { organizationRetentionDependency } from './organization-retention.js';
+import { setWorkerErrorReporter } from './job-failure.js';
 
 const config = getApiConfig();
+const reportError = createErrorReporter({
+  service: 'playsync-worker',
+  release: config.monitoring.release,
+  environment: config.nodeEnv,
+  webhookUrl: config.monitoring.errorReportWebhookUrl,
+});
+setWorkerErrorReporter(reportError);
+process.on('unhandledRejection', (reason) => reportError(reason, { kind: 'unhandledRejection' }));
 const prisma = createPrismaClient(config.databaseUrl);
+const objectStore = createObjectStore(config.storage);
 const valkey = new Redis(config.valkeyUrl, {
   enableOfflineQueue: false,
   lazyConnect: true,
@@ -38,10 +50,7 @@ const runtime = new WorkerRuntime([
     webUrl: config.webUrl,
     tokenSecret: config.auth.tokenSecret,
   }),
-  organizationRetentionDependency(
-    prisma,
-    config.storage.driver === 'local' ? localFileRemover(config.storage.localRoot) : undefined,
-  ),
+  organizationRetentionDependency(prisma, (storageKey) => objectStore.delete(storageKey)),
 ]);
 
 async function shutdown(signal: string): Promise<void> {
@@ -62,6 +71,7 @@ runtime
     console.info(JSON.stringify({ service: 'playsync-worker', event: 'ready' }));
   })
   .catch(async (error: unknown) => {
+    reportError(error, { kind: 'startup' });
     console.error(
       JSON.stringify({
         service: 'playsync-worker',

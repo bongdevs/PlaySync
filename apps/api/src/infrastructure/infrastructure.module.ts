@@ -1,16 +1,16 @@
 import { Global, Module } from '@nestjs/common';
 import { MailProvider, SmtpMailProvider } from './mail.provider.js';
 import { FakePaymentProvider, PaymentProvider } from './payment.provider.js';
-import { LocalStorageProvider, StorageProvider } from './storage.provider.js';
+import { ConfiguredStorageProvider, StorageProvider } from './storage.provider.js';
 
 @Global()
 @Module({
   providers: [
     SmtpMailProvider,
-    LocalStorageProvider,
+    ConfiguredStorageProvider,
     FakePaymentProvider,
     { provide: MailProvider, useExisting: SmtpMailProvider },
-    { provide: StorageProvider, useExisting: LocalStorageProvider },
+    { provide: StorageProvider, useExisting: ConfiguredStorageProvider },
     { provide: PaymentProvider, useExisting: FakePaymentProvider },
   ],
   exports: [MailProvider, StorageProvider, PaymentProvider],

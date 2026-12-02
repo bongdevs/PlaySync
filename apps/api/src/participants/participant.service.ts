@@ -223,7 +223,7 @@ export class ParticipantService {
     const team = await this.requiredTeam(organizationId, teamId);
     const extension = file.mimetype.split('/')[1] === 'jpeg' ? 'jpg' : file.mimetype.split('/')[1];
     const key = `${organizationId}/teams/${teamId}/${randomUUID()}-logo.${extension}`;
-    await this.storage.put(key, file.buffer);
+    await this.storage.put(key, file.buffer, file.mimetype);
     try {
       return await this.database.$transaction(async (tx) => {
         const asset = await tx.fileAsset.create({
@@ -360,7 +360,7 @@ export class ParticipantService {
     const player = await this.requiredPlayer(organizationId, playerId);
     const extension = file.mimetype.split('/')[1] === 'jpeg' ? 'jpg' : file.mimetype.split('/')[1];
     const key = `${organizationId}/players/${playerId}/${randomUUID()}-photo.${extension}`;
-    await this.storage.put(key, file.buffer);
+    await this.storage.put(key, file.buffer, file.mimetype);
     try {
       return await this.database.$transaction(async (tx) => {
         const asset = await tx.fileAsset.create({

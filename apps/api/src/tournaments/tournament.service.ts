@@ -536,7 +536,7 @@ export class TournamentService {
       });
     }
     const key = `${organizationId}/${tournamentId}/${randomUUID()}-${kind}.${extension}`;
-    await this.storage.put(key, file.buffer);
+    await this.storage.put(key, file.buffer, file.mimetype);
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     let asset;
     try {

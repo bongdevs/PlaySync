@@ -1,10 +1,6 @@
 import type { PrismaClient } from '@playsync/database';
 import { describe, expect, it, vi } from 'vitest';
-import { tmpdir } from 'node:os';
-import {
-  finalizeScheduledOrganizationDeletions,
-  localFileRemover,
-} from './organization-retention.js';
+import { finalizeScheduledOrganizationDeletions } from './organization-retention.js';
 
 describe('organization retention', () => {
   it('archives due organizations and revokes tenant access', async () => {
@@ -60,11 +56,5 @@ describe('organization retention', () => {
     } as unknown as PrismaClient;
     await expect(finalizeScheduledOrganizationDeletions(prisma)).resolves.toBe(0);
     expect(transaction).not.toHaveBeenCalled();
-  });
-
-  it('refuses storage keys that escape the storage root', async () => {
-    const remove = localFileRemover(tmpdir());
-    await expect(remove('../outside.txt')).rejects.toThrow('escapes');
-    await expect(remove('missing-file-that-does-not-exist.png')).resolves.toBeUndefined();
   });
 });

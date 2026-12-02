@@ -3,6 +3,7 @@ import type { PrismaClient } from '@playsync/database';
 import type { ApiConfig } from '@playsync/config';
 import { createUnsubscribeToken } from '@playsync/config/unsubscribe';
 import nodemailer from 'nodemailer';
+import { recordJobFailure } from './job-failure.js';
 import type { WorkerDependency } from './worker-runtime.js';
 
 export type NotificationMailer = {
@@ -142,31 +143,16 @@ export function notificationDeliveryDependency(
     host: smtp.host,
     port: smtp.port,
     secure: smtp.secure,
+    ...(smtp.auth ? { auth: smtp.auth } : {}),
   });
   const mailer: NotificationMailer = {
     send: (message) => transport.sendMail({ from: smtp.from, ...message }).then(() => undefined),
   };
   let timer: NodeJS.Timeout | undefined;
   const run = () =>
-    deliverPendingNotifications(prisma, mailer, new Date(), links).catch(async (error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error(
-        JSON.stringify({
-          service: 'playsync-worker',
-          event: 'notification_delivery_failed',
-          message,
-        }),
-      );
-      await prisma.backgroundJobFailure
-        .create({
-          data: {
-            jobType: 'notification-delivery',
-            errorMessage: message.slice(0, 2000),
-            payloadSummary: { localWorker: true },
-          },
-        })
-        .catch(() => undefined);
-    });
+    deliverPendingNotifications(prisma, mailer, new Date(), links).catch((error: unknown) =>
+      recordJobFailure(prisma, 'notification-delivery', error),
+    );
   return {
     connect: async () => {
       await run();

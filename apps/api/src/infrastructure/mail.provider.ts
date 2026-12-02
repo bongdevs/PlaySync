@@ -21,6 +21,7 @@ export class SmtpMailProvider extends MailProvider implements OnApplicationShutd
       host: this.config.smtp.host,
       port: this.config.smtp.port,
       secure: this.config.smtp.secure,
+      ...(this.config.smtp.auth ? { auth: this.config.smtp.auth } : {}),
     });
   }
 

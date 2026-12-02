@@ -13,6 +13,10 @@
     "./unsubscribe": {
       "types": "./dist/unsubscribe.d.ts",
       "default": "./dist/unsubscribe.js"
+    },
+    "./monitoring": {
+      "types": "./dist/monitoring.d.ts",
+      "default": "./dist/monitoring.js"
     }
   },
   "scripts": {
