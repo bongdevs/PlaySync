@@ -1,9 +1,11 @@
 # PlaySync
 
 PlaySync is a pnpm/Turborepo monorepo for a multi-tenant tournament, live-scoring, and
-OBS broadcast platform. Milestone 4 adds real local authentication, rotating sessions,
-organization membership, role authorization, Mailpit email, and tenant-scoped API workflows.
-Tournament and sport-scoring features remain absent.
+OBS broadcast platform. It covers authentication and organizations, cricket and football
+tournaments, participants, fixtures, live scoring (with offline queueing), realtime public
+pages, tokenized OBS overlays, standings/statistics, per-tournament entitlements, notifications,
+and a platform admin area. Everything runs locally; see `docs/PROGRESS.md` for milestone status
+and the remaining work before production.
 
 ## Workspace
 
@@ -123,8 +125,8 @@ Frontend health pages display their validated identity and API endpoint.
 - Billing will use `FakePaymentProvider`.
 
 `SmtpMailProvider`, `LocalStorageProvider`, and `FakePaymentProvider` implement replaceable
-interfaces. Authentication and invitations send real SMTP messages to Mailpit. File and billing
-business endpoints are intentionally deferred.
+interfaces. Authentication, invitations, and notifications send real SMTP messages to Mailpit.
+Uploads go through `LocalStorageProvider`. A real payment gateway is intentionally deferred.
 
 ## Milestone 4 manual end-to-end test
 

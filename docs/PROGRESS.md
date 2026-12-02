@@ -1,13 +1,36 @@
 # PlaySync Progress
 
-## Current milestone
+## Current status
 
-**Milestone 11 — OBS browser source overlay system**
+Last updated: 2026-12-03
+
+Milestones 0–14 and 16–20 are implemented locally. Milestone 15 (real payment gateway) is
+deliberately scheduled last. Milestones 21–24 (production, beta, launch, third sport) have not
+started. The full workspace check (format, lint, typecheck, test, build) and the PostgreSQL
+integration suite pass on branch `stabilize/milestones-12-20`.
+
+### Remaining roadmap (in order)
+
+1. **Stabilize** — done: overlay snapshot compile fix, shared cricket rule mapping, grouped
+   commits, documentation refresh.
+2. **MVP gaps** — scorer "my assigned matches" picker, organization ownership transfer,
+   tokenized one-click email unsubscribe, team-manager scope tests.
+3. **QA** — Playwright end-to-end suite for the critical organizer → scorer → public → overlay
+   journey; manual browser/accessibility/OBS matrix.
+4. **Deployment readiness** — Dockerfiles for all apps, object-storage and production SMTP
+   adapters, error monitoring hook, automated backups, staging environment, CD.
+5. **Payment (Milestone 15)** — provider-neutral orders, verified idempotent webhook activation,
+   refunds, then a real gateway adapter once credentials and pricing are decided.
+6. **Beta and public launch** — real tournaments, OBS streams, legal and pricing pages.
+7. **Third sport plugin** — prove the sport contract in `packages/sports-core`.
+
+Open product decisions: package prices, validity start (purchase vs. first match start),
+payment gateway, domain, and hosting provider.
+
+## Milestone 11 — OBS browser source overlay system (detail)
 
 Status: **Implemented and validated against local Docker PostgreSQL, Valkey, and Mailpit.
 Browser layout and OBS Studio capture remain the manual completion gate.**
-
-Last updated: 2026-07-29
 
 ## Completed
 
