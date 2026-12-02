@@ -2420,3 +2420,45 @@ body {
 .football-timeline-empty strong {
   font-size: 0.9rem;
 }
+
+.match-picker {
+  margin: 1rem auto 0;
+  max-width: 40rem;
+}
+
+.match-picker__list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-picker__item {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 3.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  background: #111827;
+  color: inherit;
+  text-decoration: none;
+}
+
+.match-picker__item:hover,
+.match-picker__item:focus-visible {
+  border-color: #f4c95d;
+}
+
+.match-picker__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.match-picker__meta {
+  color: #94a3b8;
+  font-size: 0.85rem;
+}

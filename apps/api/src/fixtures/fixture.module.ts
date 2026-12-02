@@ -3,12 +3,17 @@ import { OrganizationModule } from '../organizations/organization.module.js';
 import { EntitlementModule } from '../entitlements/entitlement.module.js';
 import { FixtureController, PublicFixtureController } from './fixture.controller.js';
 import { FixtureService } from './fixture.service.js';
-import { ScoringController } from './scoring.controller.js';
+import { ScorerMatchesController, ScoringController } from './scoring.controller.js';
 import { ScoringService } from './scoring.service.js';
 
 @Module({
   imports: [OrganizationModule, EntitlementModule],
-  controllers: [FixtureController, PublicFixtureController, ScoringController],
+  controllers: [
+    FixtureController,
+    PublicFixtureController,
+    ScoringController,
+    ScorerMatchesController,
+  ],
   providers: [FixtureService, ScoringService],
   exports: [FixtureService, ScoringService],
 })

@@ -17,7 +17,7 @@ const inputSchema = z.object({
 
 @Controller('organizations/:organizationId/tournaments/:tournamentId/matches/:matchId/events')
 @UseGuards(AccessGuard, OrganizationPolicyGuard)
-@RequirePermissions('fixtures.manage')
+@RequirePermissions('matches.score')
 export class ScoringController {
   constructor(private readonly scoring: ScoringService) {}
   @Get() events(@Req() request: AuthenticatedRequest, @Param() params: Record<string, string>) {
@@ -50,5 +50,17 @@ export class ScoringController {
       params.tournamentId!,
       params.matchId!,
     );
+  }
+}
+
+/** Lists matches the signed-in user may score, for the scorer app's match picker. */
+@Controller('scorer/matches')
+@UseGuards(AccessGuard)
+export class ScorerMatchesController {
+  constructor(private readonly scoring: ScoringService) {}
+
+  @Get()
+  list(@Req() request: AuthenticatedRequest) {
+    return this.scoring.scorableMatches(request.principal.userId);
   }
 }

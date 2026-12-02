@@ -56,6 +56,93 @@ export class OrganizationService {
     return membership;
   }
 
+  /** Organizations where the user may score, and whether that covers every match or only assignments. */
+  async scoringScopes(userId: string) {
+    const memberships = await this.database.organizationMember.findMany({
+      where: {
+        userId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        organization: { status: 'ACTIVE', deletedAt: null },
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        roles: {
+          select: {
+            role: {
+              select: { permissions: { select: { permission: { select: { code: true } } } } },
+            },
+          },
+        },
+      },
+    });
+    return memberships.flatMap((membership) => {
+      const granted = new Set(
+        membership.roles.flatMap(({ role }) =>
+          role.permissions.map(({ permission }) => permission.code),
+        ),
+      );
+      if (!granted.has('matches.score')) return [];
+      return [
+        {
+          memberId: membership.id,
+          organizationId: membership.organizationId,
+          scope: granted.has('fixtures.manage') ? ('all' as const) : ('assigned' as const),
+        },
+      ];
+    });
+  }
+
+  /**
+   * Scoring authorization. Members who manage fixtures may score any match in the organization;
+   * members holding only `matches.score` (the SCORER role) must be assigned as scorer to the
+   * match or to its tournament.
+   */
+  async assertCanScoreMatch(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    matchId: string,
+  ) {
+    const membership = await this.assertPermissions(userId, organizationId, ['matches.score']);
+    const granted = new Set(
+      membership.roles.flatMap(({ role }) =>
+        role.permissions.map(({ permission }) => permission.code),
+      ),
+    );
+    if (granted.has('fixtures.manage')) return membership;
+    const assigned = await this.database.match.count({
+      where: {
+        id: matchId,
+        organizationId,
+        tournamentId,
+        deletedAt: null,
+        OR: [
+          {
+            assignments: {
+              some: { organizationMemberId: membership.id, type: 'SCORER', deletedAt: null },
+            },
+          },
+          {
+            tournament: {
+              assignments: {
+                some: { organizationMemberId: membership.id, type: 'SCORER', deletedAt: null },
+              },
+            },
+          },
+        ],
+      },
+    });
+    if (!assigned) {
+      throw new ForbiddenException({
+        code: 'SCORER_NOT_ASSIGNED',
+        message: 'You are not assigned to score this match.',
+      });
+    }
+    return membership;
+  }
+
   async create(
     userId: string,
     input: { name: string; slug: string; locale: 'en' | 'bn'; timezone: string },

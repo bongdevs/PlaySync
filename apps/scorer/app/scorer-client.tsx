@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { rebuild, project } from '@playsync/cricket-engine';
 import { apiRequest } from './api-client';
 import { FootballScorer } from './football-scorer';
+import { MatchPicker } from './match-picker';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from './offline-queue';
 import { useOfflineScoring } from './use-offline-scoring';
 import type { ScorerSelection } from './scorer-selection';
@@ -591,7 +592,7 @@ function CricketScorerClient({
   );
 }
 
-export function ScorerClient({ apiUrl }: { apiUrl: string }) {
+export function ScorerClient({ apiUrl, webUrl }: { apiUrl: string; webUrl: string }) {
   const [sport, setSport] = useState<'cricket' | 'football'>('cricket');
   const [selection, setSelection] = useState<ScorerSelection>();
   const [initialized, setInitialized] = useState(false);
@@ -621,6 +622,7 @@ export function ScorerClient({ apiUrl }: { apiUrl: string }) {
   if (!initialized) return null;
   return (
     <>
+      {selection ? null : <MatchPicker apiUrl={apiUrl} webUrl={webUrl} />}
       <div className="sport-switcher" aria-label="Scorer sport">
         {selection ? (
           <strong>{sport === 'football' ? 'Football' : 'Cricket'} match scoring</strong>

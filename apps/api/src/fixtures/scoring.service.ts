@@ -47,7 +47,7 @@ export class ScoringService {
     tournamentId: string,
     matchId: string,
   ) {
-    await this.organizations.assertPermissions(userId, organizationId, ['fixtures.manage']);
+    await this.organizations.assertCanScoreMatch(userId, organizationId, tournamentId, matchId);
     const match = await this.database.match.findFirst({
       where: { id: matchId, organizationId, tournamentId, deletedAt: null },
       select: {
@@ -116,6 +116,78 @@ export class ScoringService {
     }
     return projectCricket(rebuildCricket(this.cricketEvents(events), this.cricketSettings(rules)));
   }
+  /** Matches the user can score right now, across every organization they belong to. */
+  async scorableMatches(userId: string) {
+    const scopes = await this.organizations.scoringScopes(userId);
+    if (!scopes.length) return { items: [] };
+    const assignedTo = (memberId: string) => ({
+      OR: [
+        {
+          assignments: {
+            some: { organizationMemberId: memberId, type: 'SCORER' as const, deletedAt: null },
+          },
+        },
+        {
+          tournament: {
+            assignments: {
+              some: { organizationMemberId: memberId, type: 'SCORER' as const, deletedAt: null },
+            },
+          },
+        },
+      ],
+    });
+    const matches = await this.database.match.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ['SCHEDULED', 'READY', 'LIVE', 'PAUSED'] },
+        tournament: { deletedAt: null, status: { notIn: ['ARCHIVED', 'COMPLETED'] } },
+        OR: scopes.map((scope) =>
+          scope.scope === 'all'
+            ? { organizationId: scope.organizationId }
+            : { organizationId: scope.organizationId, ...assignedTo(scope.memberId) },
+        ),
+      },
+      orderBy: [{ scheduledAt: { sort: 'asc', nulls: 'last' } }, { code: 'asc' }],
+      take: 100,
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        roundLabel: true,
+        status: true,
+        scheduledAt: true,
+        organization: { select: { id: true, name: true } },
+        tournament: { select: { id: true, name: true } },
+        sport: { select: { code: true } },
+        participants: {
+          where: { deletedAt: null },
+          orderBy: { displayOrder: 'asc' },
+          select: { side: true, slotLabel: true, team: { select: { name: true } } },
+        },
+      },
+    });
+    const live = (status: string) => (status === 'LIVE' || status === 'PAUSED' ? 0 : 1);
+    return {
+      items: matches
+        .sort((a, b) => live(a.status) - live(b.status))
+        .map((match) => ({
+          id: match.id,
+          code: match.code,
+          name: match.name,
+          roundLabel: match.roundLabel,
+          status: match.status,
+          scheduledAt: match.scheduledAt?.toISOString() ?? null,
+          sport: match.sport.code === 'football' ? 'football' : 'cricket',
+          organization: match.organization,
+          tournament: match.tournament,
+          teams: match.participants.map(
+            (participant, index) =>
+              participant.team?.name ?? participant.slotLabel ?? `Team ${index + 1}`,
+          ),
+        })),
+    };
+  }
+
   async events(userId: string, organizationId: string, tournamentId: string, matchId: string) {
     await this.match(userId, organizationId, tournamentId, matchId);
     return this.database.matchEvent.findMany({
