@@ -145,3 +145,88 @@ describe('OrganizationService scoring authorization', () => {
     ]);
   });
 });
+
+describe('OrganizationService ownership transfer', () => {
+  function serviceWith({
+    actorRoles = ['OWNER'],
+    passwordOk = true,
+    target = { id: 'member-b' } as { id: string } | null,
+  } = {}) {
+    const deleteMany = vi.fn().mockReturnValue('deleteMany');
+    const createMany = vi.fn().mockReturnValue('createMany');
+    const transaction = vi.fn().mockResolvedValue([]);
+    const auditCreate = vi.fn();
+    const database = {
+      organizationMember: {
+        findFirstOrThrow: vi
+          .fn()
+          .mockResolvedValueOnce({ roles: actorRoles.map((code) => ({ role: { code } })) })
+          .mockResolvedValueOnce({ id: 'member-a', user: { passwordHash: 'hash' } }),
+        findFirst: vi.fn().mockResolvedValue(target),
+      },
+      role: {
+        findFirstOrThrow: vi.fn(({ where }: { where: { code: string } }) =>
+          Promise.resolve({ id: `role-${where.code}` }),
+        ),
+      },
+      organizationMemberRole: { deleteMany, createMany },
+      auditLog: { create: auditCreate },
+      $transaction: transaction,
+    };
+    const crypto = { verifyPassword: vi.fn().mockResolvedValue(passwordOk) };
+    return {
+      service: new OrganizationService(database as never, crypto as never, {} as never),
+      createMany,
+      transaction,
+      auditCreate,
+    };
+  }
+
+  it('makes the target the owner and the previous owner an admin atomically', async () => {
+    const { service, createMany, transaction, auditCreate } = serviceWith();
+    await expect(
+      service.transferOwnership('user-a', 'organization-a', 'member-b', 'secret'),
+    ).resolves.toEqual({ transferred: true, newOwnerMemberId: 'member-b' });
+    expect(transaction).toHaveBeenCalledWith(['deleteMany', 'createMany']);
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        { organizationMemberId: 'member-b', roleId: 'role-OWNER' },
+        { organizationMemberId: 'member-a', roleId: 'role-ADMIN' },
+      ],
+    });
+    expect(auditCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'organization.ownership_transferred' }),
+    });
+  });
+
+  it('requires the actor to be an owner', async () => {
+    const { service, transaction } = serviceWith({ actorRoles: ['ADMIN'] });
+    await expect(
+      service.transferOwnership('user-a', 'organization-a', 'member-b', 'secret'),
+    ).rejects.toMatchObject({ response: { code: 'OWNER_REQUIRED' } });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects a wrong password without changing roles', async () => {
+    const { service, transaction } = serviceWith({ passwordOk: false });
+    await expect(
+      service.transferOwnership('user-a', 'organization-a', 'member-b', 'wrong'),
+    ).rejects.toMatchObject({ response: { code: 'REAUTHENTICATION_FAILED' } });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects transferring to yourself', async () => {
+    const { service } = serviceWith();
+    await expect(
+      service.transferOwnership('user-a', 'organization-a', 'member-a', 'secret'),
+    ).rejects.toMatchObject({ response: { code: 'OWNERSHIP_TRANSFER_SELF' } });
+  });
+
+  it('does not reveal members of other organizations', async () => {
+    const { service, transaction } = serviceWith({ target: null });
+    await expect(
+      service.transferOwnership('user-a', 'organization-a', 'member-x', 'secret'),
+    ).rejects.toBeInstanceOf(Error);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});

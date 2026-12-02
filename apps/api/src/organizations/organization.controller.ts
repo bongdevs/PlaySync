@@ -20,6 +20,7 @@ import { CookieService } from '../security/cookie.service.js';
 import { OrganizationPolicyGuard } from './organization-policy.guard.js';
 import {
   changeRoleSchema,
+  transferOwnershipSchema,
   createOrganizationSchema,
   inviteMemberSchema,
   organizationIdSchema,
@@ -150,6 +151,24 @@ export class OrganizationController {
       parseInput(organizationIdSchema, rawId),
       parseInput(z.uuid(), rawMemberId),
       input.roleCode,
+    );
+  }
+
+  @Post('organizations/:organizationId/ownership-transfer')
+  @HttpCode(200)
+  @UseGuards(OrganizationPolicyGuard)
+  @RequirePermissions('members.manage')
+  transferOwnership(
+    @Param('organizationId') rawId: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const input = parseInput(transferOwnershipSchema, body);
+    return this.organizations.transferOwnership(
+      request.principal.userId,
+      parseInput(organizationIdSchema, rawId),
+      input.memberId,
+      input.password,
     );
   }
 

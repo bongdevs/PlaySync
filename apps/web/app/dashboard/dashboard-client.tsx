@@ -418,6 +418,63 @@ export function DashboardClient({ apiUrl }: { apiUrl: string }) {
               description="Owners can download a complete audited export or schedule deletion with a seven-day recovery window."
             >
               <div className="management-list">
+                <form
+                  className="management-row"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const data = new FormData(form);
+                    const memberId = String(data.get('memberId') ?? '');
+                    const target = members.find((member) => member.id === memberId);
+                    if (!target) return;
+                    if (
+                      !window.confirm(
+                        `Make ${target.user.displayName} the owner of ${active.name}? You will become an administrator.`,
+                      )
+                    )
+                      return;
+                    void action(
+                      () =>
+                        apiRequest(apiUrl, `/organizations/${active.id}/ownership-transfer`, {
+                          method: 'POST',
+                          body: JSON.stringify({ memberId, password: data.get('password') }),
+                        }),
+                      `Ownership transferred to ${target.user.displayName}.`,
+                    ).then(() => form.reset());
+                  }}
+                >
+                  <div>
+                    <strong>Transfer ownership</strong>
+                    <small>
+                      The chosen member becomes the owner and you become an administrator.
+                    </small>
+                  </div>
+                  <Select
+                    name="memberId"
+                    label="New owner"
+                    required
+                    options={[
+                      { value: '', label: 'Choose a member' },
+                      ...members
+                        .filter((member) => member.user.id !== user.id)
+                        .map((member) => ({
+                          value: member.id,
+                          label: `${member.user.displayName} (${member.user.email})`,
+                        })),
+                    ]}
+                    defaultValue=""
+                  />
+                  <Input
+                    name="password"
+                    type="password"
+                    label="Your password"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <Button type="submit" variant="outline" loading={busy}>
+                    Transfer ownership
+                  </Button>
+                </form>
                 <div className="management-row">
                   <div>
                     <strong>Organization export</strong>

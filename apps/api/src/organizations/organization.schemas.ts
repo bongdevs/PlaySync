@@ -30,4 +30,8 @@ export const inviteMemberSchema = z.object({
   ]),
 });
 export const changeRoleSchema = z.object({ roleCode: inviteMemberSchema.shape.roleCode });
+export const transferOwnershipSchema = z.object({
+  memberId: z.uuid(),
+  password: z.string().min(1).max(256),
+});
 export const switchOrganizationSchema = z.object({ organizationId: z.uuid() });

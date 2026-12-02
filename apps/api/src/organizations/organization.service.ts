@@ -403,6 +403,70 @@ export class OrganizationService {
     return { changed: true, roleCode };
   }
 
+  /**
+   * Hands ownership to another active member in one transaction: the target becomes the sole
+   * OWNER-role holder of the pair and the current owner becomes ADMIN. Requires the actor's
+   * password so a hijacked session cannot silently give the organization away.
+   */
+  async transferOwnership(
+    actorUserId: string,
+    organizationId: string,
+    targetMemberId: string,
+    password: string,
+  ) {
+    await this.requireOwner(actorUserId, organizationId);
+    const actor = await this.database.organizationMember.findFirstOrThrow({
+      where: { userId: actorUserId, organizationId, status: 'ACTIVE', deletedAt: null },
+      select: { id: true, user: { select: { passwordHash: true } } },
+    });
+    if (actor.id === targetMemberId) {
+      throw new BadRequestException({
+        code: 'OWNERSHIP_TRANSFER_SELF',
+        message: 'Choose another member to receive ownership.',
+      });
+    }
+    if (
+      !actor.user.passwordHash ||
+      !(await this.crypto.verifyPassword(password, actor.user.passwordHash))
+    ) {
+      throw new ForbiddenException({
+        code: 'REAUTHENTICATION_FAILED',
+        message: 'The password is incorrect.',
+      });
+    }
+    const target = await this.database.organizationMember.findFirst({
+      where: {
+        id: targetMemberId,
+        organizationId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        user: { deletedAt: null },
+      },
+      select: { id: true },
+    });
+    if (!target) throw new NotFoundException('Member not found.');
+    const [ownerRole, adminRole] = await Promise.all([this.role('OWNER'), this.role('ADMIN')]);
+    await this.database.$transaction([
+      this.database.organizationMemberRole.deleteMany({
+        where: { organizationMemberId: { in: [target.id, actor.id] } },
+      }),
+      this.database.organizationMemberRole.createMany({
+        data: [
+          { organizationMemberId: target.id, roleId: ownerRole.id },
+          { organizationMemberId: actor.id, roleId: adminRole.id },
+        ],
+      }),
+    ]);
+    await this.audit(
+      organizationId,
+      actorUserId,
+      'organization.ownership_transferred',
+      'OrganizationMember',
+      target.id,
+    );
+    return { transferred: true, newOwnerMemberId: target.id };
+  }
+
   async canSwitch(userId: string, organizationId: string): Promise<void> {
     await this.assertPermissions(userId, organizationId, ['organization.read']);
   }
