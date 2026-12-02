@@ -33,7 +33,11 @@ const runtime = new WorkerRuntime([
   databaseDependency,
   valkeyDependency,
   entitlementExpiryDependency(prisma),
-  notificationDeliveryDependency(prisma, config.smtp),
+  notificationDeliveryDependency(prisma, config.smtp, {
+    apiUrl: config.apiUrl,
+    webUrl: config.webUrl,
+    tokenSecret: config.auth.tokenSecret,
+  }),
   organizationRetentionDependency(prisma),
 ]);
 

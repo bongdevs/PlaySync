@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./unsubscribe": {
+      "types": "./dist/unsubscribe.d.ts",
+      "default": "./dist/unsubscribe.js"
     }
   },
   "scripts": {

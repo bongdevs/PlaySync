@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { getApiConfig } from '@playsync/config';
+import { verifyUnsubscribeToken } from '@playsync/config/unsubscribe';
 import { DatabaseService } from '../database/database.service.js';
 import { OrganizationService } from '../organizations/organization.service.js';
 
@@ -58,6 +60,41 @@ export class NotificationService {
       emailEnabled: user.emailNotificationsEnabled,
       inAppEnabled: user.inAppNotificationsEnabled,
     };
+  }
+
+  /**
+   * Turns off email notifications for the user named by a signed unsubscribe token. Idempotent,
+   * and deliberately unauthenticated so it works from any mail client (RFC 8058).
+   */
+  async unsubscribe(token: string) {
+    const userId = verifyUnsubscribeToken(token, getApiConfig().auth.tokenSecret);
+    if (!userId) {
+      throw new BadRequestException({
+        code: 'UNSUBSCRIBE_TOKEN_INVALID',
+        message: 'This unsubscribe link is invalid.',
+      });
+    }
+    const result = await this.database.user.updateMany({
+      where: { id: userId, deletedAt: null },
+      data: { emailNotificationsEnabled: false },
+    });
+    if (!result.count) {
+      throw new BadRequestException({
+        code: 'UNSUBSCRIBE_TOKEN_INVALID',
+        message: 'This unsubscribe link is invalid.',
+      });
+    }
+    await this.database.auditLog.create({
+      data: {
+        actorType: 'USER',
+        actorUserId: userId,
+        action: 'notification.email_unsubscribed',
+        entityType: 'User',
+        entityId: userId,
+        after: { emailEnabled: false, via: 'unsubscribe_link' },
+      },
+    });
+    return { unsubscribed: true };
   }
 
   async updatePreferences(

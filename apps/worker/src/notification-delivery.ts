@@ -1,17 +1,36 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@playsync/database';
 import type { ApiConfig } from '@playsync/config';
+import { createUnsubscribeToken } from '@playsync/config/unsubscribe';
 import nodemailer from 'nodemailer';
 import type { WorkerDependency } from './worker-runtime.js';
 
 export type NotificationMailer = {
-  send(input: { to: string; subject: string; text: string; html: string }): Promise<void>;
+  send(input: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    headers?: Record<string, string>;
+  }): Promise<void>;
 };
+
+/** Where unsubscribe links point and the secret that signs them. */
+export type UnsubscribeLinks = { apiUrl: string; webUrl: string; tokenSecret: string };
+
+export function unsubscribeLinks(userId: string, links: UnsubscribeLinks) {
+  const token = encodeURIComponent(createUnsubscribeToken(userId, links.tokenSecret));
+  return {
+    page: `${links.webUrl}/unsubscribe?token=${token}`,
+    oneClick: `${links.apiUrl}/notifications/unsubscribe?token=${token}`,
+  };
+}
 
 export async function deliverPendingNotifications(
   prisma: PrismaClient,
   mailer: NotificationMailer,
   now = new Date(),
+  links?: UnsubscribeLinks,
 ) {
   const pending = await prisma.notification.findMany({
     where: { status: 'PENDING', availableAt: { lte: now } },
@@ -36,11 +55,26 @@ export async function deliverPendingNotifications(
     if (!claimed.count) continue;
     try {
       if (notification.channel === 'EMAIL' && notification.user.emailNotificationsEnabled) {
+        const unsubscribe = links ? unsubscribeLinks(notification.userId, links) : null;
+        const footerText = unsubscribe
+          ? `Stop these emails: ${unsubscribe.page}`
+          : 'Manage notification preferences in your PlaySync dashboard.';
+        const footerHtml = unsubscribe
+          ? `<a href="${escapeHtml(unsubscribe.page)}">Stop these emails</a> or manage preferences in your PlaySync dashboard.`
+          : 'Manage notification preferences in your PlaySync dashboard.';
         await mailer.send({
           to: notification.user.email,
           subject: notification.title,
-          text: `${notification.body}\n\nManage notification preferences in your PlaySync dashboard.`,
-          html: `<p>${escapeHtml(notification.body)}</p><p>Manage notification preferences in your PlaySync dashboard.</p>`,
+          text: `${notification.body}\n\n${footerText}`,
+          html: `<p>${escapeHtml(notification.body)}</p><p>${footerHtml}</p>`,
+          ...(unsubscribe
+            ? {
+                headers: {
+                  'List-Unsubscribe': `<${unsubscribe.oneClick}>`,
+                  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+                },
+              }
+            : {}),
         });
         const recipientHash = createHash('sha256')
           .update(notification.user.email.toLowerCase())
@@ -101,6 +135,7 @@ function escapeHtml(value: string): string {
 export function notificationDeliveryDependency(
   prisma: PrismaClient,
   smtp: ApiConfig['smtp'],
+  links?: UnsubscribeLinks,
   intervalMs = 2_000,
 ): WorkerDependency {
   const transport = nodemailer.createTransport({
@@ -113,7 +148,7 @@ export function notificationDeliveryDependency(
   };
   let timer: NodeJS.Timeout | undefined;
   const run = () =>
-    deliverPendingNotifications(prisma, mailer).catch(async (error: unknown) => {
+    deliverPendingNotifications(prisma, mailer, new Date(), links).catch(async (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Unknown error';
       console.error(
         JSON.stringify({

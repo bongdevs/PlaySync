@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { OrganizationModule } from '../organizations/organization.module.js';
-import { NotificationController } from './notification.controller.js';
+import {
+  NotificationController,
+  NotificationUnsubscribeController,
+} from './notification.controller.js';
 import { NotificationService } from './notification.service.js';
 
 @Module({
   imports: [OrganizationModule],
-  controllers: [NotificationController],
+  controllers: [NotificationController, NotificationUnsubscribeController],
   providers: [NotificationService],
 })
 export class NotificationModule {}
