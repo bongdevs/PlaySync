@@ -3,6 +3,9 @@ import { createPrismaClient } from '@playsync/database';
 import { Redis } from 'ioredis';
 
 import { WorkerRuntime, type WorkerDependency } from './worker-runtime.js';
+import { entitlementExpiryDependency } from './entitlement-expiry.js';
+import { notificationDeliveryDependency } from './notification-delivery.js';
+import { organizationRetentionDependency } from './organization-retention.js';
 
 const config = getApiConfig();
 const prisma = createPrismaClient(config.databaseUrl);
@@ -26,7 +29,13 @@ const valkeyDependency: WorkerDependency = {
     valkey.disconnect();
   },
 };
-const runtime = new WorkerRuntime([databaseDependency, valkeyDependency]);
+const runtime = new WorkerRuntime([
+  databaseDependency,
+  valkeyDependency,
+  entitlementExpiryDependency(prisma),
+  notificationDeliveryDependency(prisma, config.smtp),
+  organizationRetentionDependency(prisma),
+]);
 
 async function shutdown(signal: string): Promise<void> {
   console.info(JSON.stringify({ service: 'playsync-worker', event: 'shutdown', signal }));
