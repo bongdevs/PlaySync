@@ -5,7 +5,7 @@ import { Redis } from 'ioredis';
 import { WorkerRuntime, type WorkerDependency } from './worker-runtime.js';
 import { entitlementExpiryDependency } from './entitlement-expiry.js';
 import { notificationDeliveryDependency } from './notification-delivery.js';
-import { organizationRetentionDependency } from './organization-retention.js';
+import { localFileRemover, organizationRetentionDependency } from './organization-retention.js';
 
 const config = getApiConfig();
 const prisma = createPrismaClient(config.databaseUrl);
@@ -38,7 +38,10 @@ const runtime = new WorkerRuntime([
     webUrl: config.webUrl,
     tokenSecret: config.auth.tokenSecret,
   }),
-  organizationRetentionDependency(prisma),
+  organizationRetentionDependency(
+    prisma,
+    config.storage.driver === 'local' ? localFileRemover(config.storage.localRoot) : undefined,
+  ),
 ]);
 
 async function shutdown(signal: string): Promise<void> {
