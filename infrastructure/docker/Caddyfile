@@ -1,0 +1,33 @@
+# Terminates TLS (automatic Let's Encrypt certificates) and routes each public host to its
+# service. Set ACME_EMAIL and the four *_DOMAIN variables in .env.production.
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+
+{$WEB_DOMAIN} {
+	import common
+	reverse_proxy web:3000
+}
+
+{$SCORER_DOMAIN} {
+	import common
+	reverse_proxy scorer:3001
+}
+
+{$OVERLAY_DOMAIN} {
+	import common
+	reverse_proxy overlay:3002
+}
+
+{$API_DOMAIN} {
+	import common
+	request_body {
+		max_size 26MB
+	}
+	reverse_proxy api:4000
+}

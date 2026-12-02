@@ -13,15 +13,21 @@ integration suite pass on branch `stabilize/milestones-12-20`.
 
 1. **Stabilize** — done: overlay snapshot compile fix, shared cricket rule mapping, grouped
    commits, documentation refresh.
-2. **MVP gaps** — scorer "my assigned matches" picker, organization ownership transfer,
-   tokenized one-click email unsubscribe, team-manager scope tests.
-3. **QA** — Playwright end-to-end suite for the critical organizer → scorer → public → overlay
-   journey; manual browser/accessibility/OBS matrix.
-4. **Deployment readiness** — Dockerfiles for all apps, object-storage and production SMTP
-   adapters, error monitoring hook, automated backups, staging environment, CD.
-5. **Payment (Milestone 15)** — provider-neutral orders, verified idempotent webhook activation,
-   refunds, then a real gateway adapter once credentials and pricing are decided.
-6. **Beta and public launch** — real tournaments, OBS streams, legal and pricing pages.
+2. **MVP gaps** — done: scorer "my matches" picker with assignment-scoped scoring, password-
+   confirmed ownership transfer, signed one-click email unsubscribe, team-manager scope
+   (own team details and rosters only), personal-data anonymization and file purge on
+   organization deletion.
+3. **QA** — done: Playwright browser journeys in `apps/e2e` (`pnpm qa:browser`), run in CI.
+   Manual OBS Studio capture and assistive-technology checks remain launch gates.
+4. **Deployment readiness** — done: one Dockerfile for all services, production compose with
+   Caddy TLS, S3-compatible storage, authenticated SMTP, error reports to logs and a webhook,
+   encrypted backups with a verified restore drill, image release workflow with approval-gated
+   SSH deploy. See `docs/DEPLOYMENT.md`.
+5. **Payment (Milestone 15)** — next: provider-neutral orders, verified idempotent webhook
+   activation, refunds, then a real gateway adapter once credentials and pricing are decided.
+6. **Beta and public launch** — real tournaments, OBS streams, legal and pricing pages. Work
+   through the launch checklist in `docs/DEPLOYMENT.md` (it includes restoring the FREE plan
+   match limit to 2).
 7. **Third sport plugin** — prove the sport contract in `packages/sports-core`.
 
 Open product decisions: package prices, validity start (purchase vs. first match start),

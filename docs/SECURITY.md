@@ -156,3 +156,12 @@ playsync_restore_test -ConfirmRestore`. The script refuses the primary `playsync
 - Local development target: daily backup, RPO 24 hours, RTO 2 hours. Run a separate-database
   restore drill before a release and after schema or backup-script changes. Protect copied backup
   bundles with host disk encryption and do not commit them.
+- Production: the `backup` service in `infrastructure/docker/docker-compose.production.yml`
+  writes AES-256 encrypted database and uploads bundles with SHA-256 manifests, and
+  `infrastructure/backup/restore.sh` restores them into a separate `playsync_*` database and
+  checks tables and applied migrations. The passphrase lives outside the server. Runbook and
+  drill schedule: `docs/DEPLOYMENT.md`, section 8.
+- Production configuration refuses insecure cookies, weak or placeholder token secrets, and the
+  fake payment provider unless it is explicitly allowed for a closed beta.
+- Error reports carry route patterns only (no bodies, headers, cookies or query strings) and
+  redact common secret patterns before they are logged or sent to the webhook.

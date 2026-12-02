@@ -1,0 +1,183 @@
+# Single-host production stack: PostgreSQL, Valkey, the five PlaySync services and Caddy for
+# TLS. Run from the repository root (see docs/DEPLOYMENT.md for the full runbook):
+#
+#   docker compose -f infrastructure/docker/docker-compose.production.yml --env-file .env.production build
+#   docker compose -f infrastructure/docker/docker-compose.production.yml --env-file .env.production run --rm migrate
+#   docker compose -f infrastructure/docker/docker-compose.production.yml --env-file .env.production up -d
+name: playsync
+
+x-app: &app
+  restart: unless-stopped
+  env_file: ../../.env.production
+  environment: &app-environment
+    NODE_ENV: production
+    HOST: 0.0.0.0
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+    VALKEY_URL: redis://valkey:6379
+  depends_on:
+    postgres:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+
+x-build-args: &build-args
+  API_PUBLIC_URL: ${API_PUBLIC_URL}
+  WEB_PUBLIC_URL: ${WEB_PUBLIC_URL}
+  SCORER_PUBLIC_URL: ${SCORER_PUBLIC_URL}
+  OVERLAY_PUBLIC_URL: ${OVERLAY_PUBLIC_URL}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ['valkey-server', '--appendonly', 'yes']
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-off release step: applies migrations and re-syncs system roles and permissions.
+  migrate:
+    <<: *app
+    restart: 'no'
+    image: ${IMAGE_PREFIX:-playsync}-api:${RELEASE:-latest}
+    command: ['migrate']
+    profiles: ['release']
+
+  api:
+    <<: *app
+    image: ${IMAGE_PREFIX:-playsync}-api:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        <<: *build-args
+        APP: api
+    environment:
+      <<: *app-environment
+      API_PORT: 4000
+    volumes:
+      - uploads:/app/storage/uploads
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *app
+    image: ${IMAGE_PREFIX:-playsync}-worker:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        <<: *build-args
+        APP: worker
+    volumes:
+      - uploads:/app/storage/uploads
+
+  web:
+    <<: *app
+    image: ${IMAGE_PREFIX:-playsync}-web:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        <<: *build-args
+        APP: web
+    environment:
+      <<: *app-environment
+      WEB_PORT: 3000
+
+  scorer:
+    <<: *app
+    image: ${IMAGE_PREFIX:-playsync}-scorer:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        <<: *build-args
+        APP: scorer
+    environment:
+      <<: *app-environment
+      SCORER_PORT: 3001
+
+  overlay:
+    <<: *app
+    image: ${IMAGE_PREFIX:-playsync}-overlay:${RELEASE:-latest}
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        <<: *build-args
+        APP: overlay
+    environment:
+      <<: *app-environment
+      OVERLAY_PORT: 3002
+
+  # Encrypted daily database + uploads backups into the backups volume. Copy that volume
+  # off the server (see docs/DEPLOYMENT.md, "Backups").
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '/opt/playsync/backup.sh', 'loop']
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ../backup:/opt/playsync:ro
+      - backups:/backups
+      - uploads:/uploads:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    env_file: ../../.env.production
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web, scorer, overlay]
+
+volumes:
+  postgres_data:
+  valkey_data:
+  uploads:
+  caddy_data:
+  caddy_config:
+  backups:
