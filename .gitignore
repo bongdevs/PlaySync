@@ -11,11 +11,16 @@ coverage/
 !.env.example
 !**/.env.example
 
-storage/uploads/*
+**/storage/uploads/*
 !storage/uploads/.gitkeep
+storage/qa/
+storage/backups/
 
 *.log
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+
+# Local AI tool state
+.commandcode/

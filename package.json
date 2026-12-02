@@ -6,6 +6,19 @@
   "engines": {
     "node": ">=20.9.0"
   },
+  "pnpm": {
+    "overrides": {
+      "brace-expansion@^1.0.0": "1.1.18",
+      "brace-expansion@^2.0.0": "2.1.4",
+      "effect": "3.20.0",
+      "js-yaml": "4.3.1",
+      "lodash": "4.18.0",
+      "path-to-regexp": "8.4.0",
+      "postcss": "8.5.23",
+      "sharp": "0.35.0",
+      "uuid": "11.1.1"
+    }
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
@@ -20,7 +33,12 @@
     "db:migrate:deploy": "pnpm --filter @playsync/database migrate:deploy",
     "db:seed": "pnpm --filter @playsync/database seed",
     "db:test:integration": "pnpm --filter @playsync/database test:integration",
-    "db:studio": "pnpm --filter @playsync/database studio"
+    "db:studio": "pnpm --filter @playsync/database studio",
+    "qa:e2e": "node scripts/qa-e2e.mjs",
+    "qa:expiry": "pnpm --filter @playsync/database qa:expiry",
+    "qa:load": "pnpm --filter @playsync/web qa:load",
+    "backup:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-local.ps1",
+    "restore:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/restore-local.ps1"
   },
   "devDependencies": {
     "@eslint/js": "9.39.2",

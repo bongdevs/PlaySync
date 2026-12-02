@@ -77,7 +77,7 @@ Targets are baselined in Milestone 20 with representative hardware/data rather t
 - Current Chromium, Firefox, Safari/WebKit behavior for web/public flows.
 - Android Chrome and iOS Safari for scorer PWA constraints.
 - Keyboard and screen-reader checks.
-- Bangla/English layout.
+- English copy and layout consistency.
 - OBS Studio Browser Source on target Windows stream hardware.
 - Online, throttled, intermittent, and offline/reconnect scenarios.
 
@@ -94,7 +94,7 @@ Manual shell verification:
    Escape.
 3. Check web routes at 320px, 768px, and 1280px widths without horizontal page overflow.
 4. Check the scorer at mobile widths and activate every scoring preview control.
-5. Check Bangla glyphs for clipping or inappropriate line height.
+5. Check English copy for overflow, clipping, and inconsistent terminology.
 6. Add overlay `/` to a 1920x1080 OBS Browser Source. Confirm transparent canvas around the graphic.
 7. Repeat route checks using configured LAN URLs; no business route should rely on a localhost
    constant.

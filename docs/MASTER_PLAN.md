@@ -40,7 +40,7 @@ This document controls scope and delivery order. Product behavior is detailed in
 - Mutations that can be retried use idempotency keys.
 - Realtime delivery is an optimization over durable state, never the only record.
 - Provider integrations depend on interfaces. Initial implementations are local filesystem storage, SMTP to Mailpit, and fake payments.
-- Accessibility, English/Bangla text handling, responsive behavior, and meaningful error/loading/empty states are acceptance criteria.
+- Accessibility, English-only product copy, responsive behavior, and meaningful error/loading/empty states are acceptance criteria.
 - Deferred functionality is not represented by nonfunctional controls.
 
 ## 5. MVP and deferred scope
@@ -54,7 +54,7 @@ This document controls scope and delivery order. Product behavior is detailed in
 - Realtime score updates and tokenized OBS scorebars/essential event graphics.
 - Per-tournament free and paid entitlements, using `FakePaymentProvider` during local milestones.
 - Installable scorer shell; controlled cricket-first offline command queue before launch.
-- Bangla and English UI content and locale-aware display.
+- Consistent English UI content across organizer, scorer, public, and overlay surfaces.
 - Audit history, backups, tenant isolation tests, and documented recovery.
 
 ### Deferred until its named milestone or a later release
@@ -73,7 +73,7 @@ Every milestone is complete only when its stated behavior is implemented end to 
 | --: | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 |   0 | Product specification and architecture | All eleven required documents and local Compose definition exist; cricket/football scope, package rules, provider boundaries, MVP/deferred scope, and localhost/LAN setup are consistent; no features are coded.                  |
 |   1 | Monorepo and local environment         | All five apps start from the workspace; health checks cover API, PostgreSQL, and Valkey; Mailpit and upload storage are configured; CI validates the workspace; no domain features exist.                                         |
-|   2 | Design system and shells               | Shared accessible components and all application shells work responsively; scorer is touch-friendly; overlay is transparent; Bangla/English typography works; no duplicated app-specific primitives.                              |
+|   2 | Design system and shells               | Shared accessible components and all application shells work responsively; scorer is touch-friendly; overlay is transparent; English typography works; no duplicated app-specific primitives.                                     |
 |   3 | Core database/domain                   | Migration, indexes, tenant ownership, append-oriented events, snapshots, outbox, seed data, factories, and schema tests pass.                                                                                                     |
 |   4 | Authentication, organizations, RBAC    | Registration through recovery, session rotation/revocation, invitations, role policies, final-owner protection, audit, and cross-tenant tests work with Mailpit locally.                                                          |
 |   5 | Tournament core                        | Cricket and football tournaments can be created and transitioned; public approved data is visible; slug, editing, audit, and role restrictions are enforced.                                                                      |

@@ -19,6 +19,7 @@
     "SMTP_HOST",
     "SMTP_PORT",
     "STORAGE_DRIVER",
+    "WORKSPACE_ROOT",
     "LOCAL_STORAGE_ROOT",
     "PAYMENT_PROVIDER",
     "AUTH_TOKEN_SECRET",
@@ -29,7 +30,9 @@
     "INVITATION_TTL_DAYS",
     "COOKIE_SECURE",
     "COOKIE_SAME_SITE",
-    "MAX_UPLOAD_BYTES"
+    "MAX_UPLOAD_BYTES",
+    "THROTTLE_TTL_MS",
+    "THROTTLE_LIMIT"
   ],
   "tasks": {
     "build": {
@@ -47,6 +50,10 @@
     },
     "typecheck": {
       "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "@playsync/database#typecheck": {
+      "dependsOn": ["@playsync/database#build"],
       "outputs": []
     },
     "test": {

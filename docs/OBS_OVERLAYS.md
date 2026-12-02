@@ -18,7 +18,9 @@ obtains a fresh snapshot before continuing. Animation event IDs and sequences ar
 reconnect or outbox replay cannot show the same animation twice.
 
 Sponsor files use the `StorageProvider` interface and the local implementation writes below
-`LOCAL_STORAGE_ROOT`. SMTP and billing remain behind `MailProvider` and `PaymentProvider`; local
+`LOCAL_STORAGE_ROOT`, resolved from the configured `WORKSPACE_ROOT`. Sponsor and team assets are
+served only through an active overlay token; the generic public upload route is not used for
+unpublished matches. SMTP and billing remain behind `MailProvider` and `PaymentProvider`; local
 development uses Mailpit and `FakePaymentProvider`.
 
 ## Exact Windows setup

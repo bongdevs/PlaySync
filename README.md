@@ -54,6 +54,13 @@ Open:
 - OpenAPI: <http://localhost:4000/docs>
 - Mailpit: <http://localhost:8025>
 
+Milestone guides:
+
+- Cricket standings and statistics: `docs/CRICKET_STATISTICS.md`
+- Football engine, scorer, live page, and OBS: `docs/FOOTBALL_ENGINE.md`
+- Packages, entitlements, usage, and local fake upgrades: `docs/ENTITLEMENTS.md`
+- Platform super-admin and support operations: `docs/PLATFORM_OPERATIONS.md`
+
 Run validation:
 
 ```powershell
@@ -241,3 +248,9 @@ Run `pnpm --filter @playsync/cricket-engine test` and
 state with `createInitialState`, submit commands through `executeCommand`, persist returned events,
 and rebuild with `rebuild(events, settings)`. Stale `expectedVersion` values fail with
 `MATCH_VERSION_CONFLICT`; repeated command IDs are idempotent.
+
+## Milestone 11 OBS overlay checks
+
+The secure overlay architecture, exact Windows setup commands, configurable LAN-IP example,
+organizer workflow, and OBS Studio manual checklist are in
+[`docs/OBS_OVERLAYS.md`](docs/OBS_OVERLAYS.md).

@@ -2,7 +2,7 @@
 
 ## 1. Product statement
 
-PlaySync lets an organizer create a sport-specific tournament, manage participants and fixtures, score matches, publish live information, and supply OBS-ready graphics from one tenant-isolated system. The initial audience is local and regional cricket and football organizers, scorers, stream operators, teams, and viewers, with first-class Bangla and English support.
+PlaySync lets an organizer create a sport-specific tournament, manage participants and fixtures, score matches, publish live information, and supply OBS-ready graphics from one tenant-isolated system. The initial audience is local and regional cricket and football organizers, scorers, stream operators, teams, and viewers. Product-facing copy is English-only.
 
 ## 2. Product goals
 
@@ -102,7 +102,7 @@ High-risk actions may require a narrower permission than the role default, confi
 
 ### Localization and accessibility
 
-- User-visible product copy is translatable into English and Bangla.
+- User-visible product copy is consistently written in English.
 - Persist locale-neutral domain data; store user-authored multilingual fields only where the feature supports variants.
 - Dates/times are stored as instants plus tournament timezone and displayed in the selected locale.
 - Core flows must be keyboard operable, screen-reader meaningful, color-independent, and touch-friendly.

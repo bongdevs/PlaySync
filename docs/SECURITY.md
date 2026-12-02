@@ -129,7 +129,7 @@ Milestone 19 must document and prove encrypted PostgreSQL backup plus restore in
 - Public slugs reject reserved platform paths and are globally unique.
 - Public tournament responses use an explicit projection; private and non-public lifecycle states
   do not resolve.
-- Uploads have server-generated keys, MIME allowlists, configurable byte limits, SHA-256
+- Uploads have server-generated keys, MIME allowlists, file-signature verification, configurable byte limits, SHA-256
   checksums, safe download headers, and no user-controlled filesystem path.
 - Public file delivery succeeds only while the asset is linked to an eligible public tournament.
 
@@ -138,3 +138,21 @@ historical rosters and registrations, duplicate-jersey checks per tournament/tea
 enforcement, validated CSV size/content, and privacy flags for player contact/date-of-birth
 fields. Public player projections must honor those flags before a future public roster endpoint
 is enabled.
+
+## 14. Export, deletion recovery, and local disaster recovery
+
+- Organization exports are owner-only, permission-guarded, audited JSON bundles. Password hashes,
+  session tokens, verification tokens, and overlay credentials are not included.
+- Organization deletion is never immediate. An owner schedules deletion with a seven-day recovery
+  window and may cancel during that window. The worker later archives the tenant, closes active
+  memberships, revokes overlay access, and records a system audit while retaining audit/scoring
+  history.
+- Run `pnpm backup:local` to create a PostgreSQL custom-format dump, optional asset archive, and
+  SHA-256 manifest under `storage/backups`.
+- Restore only into an explicitly named separate database, for example:
+  `pnpm restore:local -- -BackupDirectory storage/backups/<timestamp> -TargetDatabase
+playsync_restore_test -ConfirmRestore`. The script refuses the primary `playsync` database,
+  verifies the dump checksum, restores, and confirms application tables exist.
+- Local development target: daily backup, RPO 24 hours, RTO 2 hours. Run a separate-database
+  restore drill before a release and after schema or backup-script changes. Protect copied backup
+  bundles with host disk encryption and do not commit them.

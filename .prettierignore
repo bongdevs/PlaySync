@@ -3,6 +3,8 @@ node_modules
 .next
 dist
 coverage
+storage/qa
+storage/backups
 pnpm-lock.yaml
 MultiSport Tournament SaaS Development Playbook.docx
 playsync-brand-color-comparison.html

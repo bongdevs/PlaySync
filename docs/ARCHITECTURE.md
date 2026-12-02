@@ -125,7 +125,9 @@ The overlay app:
 - treats animation events as deduplicated, ephemeral render instructions;
 - exposes no mutation or private organization data.
 
-OBS Studio Browser Source loads the ordinary local URL in development. Token issue/rotation is deferred to the overlay milestone.
+OBS Studio Browser Source loads the ordinary local URL in development. Milestone 11 implements
+hashed token issue/rotation, enable/disable, optional expiry, scoped snapshot/WebSocket access, and
+timing-only overlay session records.
 
 ## 10. Offline scorer strategy
 

@@ -16,7 +16,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -31,10 +31,28 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.30
+        ports:
+          - 1025:1025
+          - 8025:8025
     env:
       DATABASE_URL: postgresql://playsync:playsync_local_password@localhost:5432/playsync?schema=public
       TEST_DATABASE_URL: postgresql://playsync:playsync_local_password@localhost:5432/playsync_test?schema=public
       VALKEY_URL: redis://localhost:6379
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      AUTH_TOKEN_SECRET: ci-only-auth-token-secret-at-least-32-characters
+      THROTTLE_LIMIT: 100000
 
     steps:
       - name: Check out repository
@@ -72,3 +90,37 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Run migrations and seed runtime database
+        run: |
+          pnpm db:migrate:deploy
+          pnpm db:seed
+
+      - name: Start local runtime
+        run: |
+          nohup pnpm --filter @playsync/api start > api.log 2>&1 &
+          nohup pnpm --filter @playsync/worker start > worker.log 2>&1 &
+          nohup pnpm --filter @playsync/web start > web.log 2>&1 &
+          nohup pnpm --filter @playsync/overlay start > overlay.log 2>&1 &
+          for url in http://localhost:4000/health http://localhost:3000 http://localhost:3002; do
+            for attempt in $(seq 1 60); do curl --fail --silent "$url" >/dev/null && break || sleep 1; done
+            curl --fail --silent "$url" >/dev/null
+          done
+
+      - name: Run persisted end-to-end and load gates
+        run: |
+          pnpm qa:e2e
+          pnpm qa:load
+
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-evidence
+          path: |
+            storage/qa
+            apps/web/storage/qa
+            api.log
+            worker.log
+            web.log
+            overlay.log
