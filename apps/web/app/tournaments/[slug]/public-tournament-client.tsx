@@ -83,7 +83,7 @@ export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug:
     ? `${apiUrl}/uploads/${tournament.coverFile.id}`
     : undefined;
   return (
-    <PublicTournamentShell tournament={tournament.name} status={tournament.status}>
+    <PublicTournamentShell tournament={tournament.name} status={tournament.status} slug={slug}>
       <section
         className="public-tournament-hero"
         id="overview"
@@ -120,10 +120,7 @@ export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug:
           />
         </section>
         {tournament.publicSettings.showSchedule !== false ? (
-          <Card
-            title="Registration period"
-            description="Fixtures and scoring have not been introduced yet."
-          >
+          <Card title="Registration period" description="Tournament registration schedule">
             <p>
               Opens: {date(tournament.registrationOpensAt, tournament.timezone)}
               <br />
@@ -131,6 +128,16 @@ export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug:
             </p>
           </Card>
         ) : null}
+        <Card title="Competition" description="Server-calculated results and projections">
+          <div className="public-contact">
+            <a href={`/tournaments/${encodeURIComponent(slug)}/fixtures`}>Fixtures and results</a>
+            <a
+              href={`/tournaments/${encodeURIComponent(slug)}/${tournament.sport.code === 'football' ? 'football' : 'standings'}`}
+            >
+              Standings and leaderboards
+            </a>
+          </div>
+        </Card>
         {tournament.publicSettings.showSponsors !== false && tournament.sponsorInfo.length ? (
           <Card title="Sponsors">
             <ul className="public-detail-list">

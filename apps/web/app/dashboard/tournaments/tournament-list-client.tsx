@@ -1,13 +1,14 @@
 'use client';
 
 import {
+  AlertDialog,
   Badge,
-  Breadcrumb,
   Button,
   Card,
   EmptyState,
   Input,
   OrganizerDashboardShell,
+  SearchInput,
   Select,
   Skeleton,
   Textarea,
@@ -30,9 +31,12 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [venues, setVenues] = useState<VenueOption[]>([]);
   const [showCreate, setShowCreate] = useState(false);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [slugState, setSlugState] = useState('');
+  const [deleteTournament, setDeleteTournament] = useState<Tournament>();
 
   const load = useCallback(async () => {
     try {
@@ -105,7 +109,7 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
             registrationOpensAt: iso(form, 'registrationOpensAt'),
             registrationClosesAt: iso(form, 'registrationClosesAt'),
             visibility: form.get('visibility'),
-            locale: form.get('locale'),
+            locale: 'en',
             publicContactEmail: form.get('publicContactEmail'),
             publicContactPhone: form.get('publicContactPhone'),
             publicWebsiteUrl: form.get('publicWebsiteUrl'),
@@ -120,9 +124,28 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
           }),
         },
       );
-      router.push(`/dashboard/tournaments/${tournament.id}`);
+      router.push(`/dashboard/tournaments/${tournament.id}/teams`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create tournament.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!user?.activeOrganizationId || !deleteTournament) return;
+    setBusy(true);
+    setError('');
+    try {
+      await apiRequest(
+        apiUrl,
+        `/organizations/${user.activeOrganizationId}/tournaments/${deleteTournament.id}`,
+        { method: 'DELETE' },
+      );
+      setTournaments((current) => current.filter(({ id }) => id !== deleteTournament.id));
+      setDeleteTournament(undefined);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not delete tournament.');
     } finally {
       setBusy(false);
     }
@@ -137,18 +160,46 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
   }
 
   const organization = user.memberships.find(({ id }) => id === user.activeOrganizationId);
+  const filteredTournaments = tournaments.filter(
+    (tournament) =>
+      (statusFilter === 'ALL' || tournament.status === statusFilter) &&
+      (!query || tournament.name.toLowerCase().includes(query.toLowerCase())),
+  );
   return (
-    <OrganizerDashboardShell>
-      <Breadcrumb items={[{ label: 'Workspace', href: '/dashboard' }, { label: 'Tournaments' }]} />
-      <div className="dashboard-intro">
+    <OrganizerDashboardShell title="Tournaments & matches">
+      <section className="management-hero management-hero--tournaments">
         <div>
-          <h2>Tournaments</h2>
-          <p>Sport-independent tournament setup for {organization?.name ?? 'your workspace'}.</p>
+          <Badge tone="brand">Competition control</Badge>
+          <h1>Every tournament, match and broadcast starts here.</h1>
+          <p>
+            Plan cricket and football competitions for {organization?.name ?? 'your workspace'},
+            then move directly into fixtures, squads, scoring and live presentation.
+          </p>
         </div>
-        <Button onClick={() => setShowCreate((value) => !value)}>
-          {showCreate ? 'Close form' : 'Create tournament'}
-        </Button>
-      </div>
+        <div className="management-hero__actions">
+          <Button onClick={() => setShowCreate((value) => !value)}>
+            {showCreate ? 'Close setup form' : 'Create tournament'}
+          </Button>
+        </div>
+        <dl className="management-summary">
+          <div>
+            <dt>Total</dt>
+            <dd>{tournaments.length}</dd>
+          </div>
+          <div>
+            <dt>Active</dt>
+            <dd>{tournaments.filter(({ status }) => status === 'ACTIVE').length}</dd>
+          </div>
+          <div>
+            <dt>Drafts</dt>
+            <dd>{tournaments.filter(({ status }) => status === 'DRAFT').length}</dd>
+          </div>
+          <div>
+            <dt>Public</dt>
+            <dd>{tournaments.filter(({ visibility }) => visibility === 'PUBLIC').length}</dd>
+          </div>
+        </dl>
+      </section>
       {error ? (
         <p className="form-notice form-notice--error" role="alert">
           {error}
@@ -157,8 +208,9 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
 
       {showCreate ? (
         <Card
+          className="dashboard-section tournament-create-panel"
           title="New tournament"
-          description="Create a draft. Fixtures and scoring are intentionally not part of this milestone."
+          description="Start with the competition identity and schedule. Teams, fixtures, scoring and broadcast tools become available immediately after creation."
         >
           <form
             className="tournament-form"
@@ -217,14 +269,6 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
                 { value: 'PUBLIC', label: 'Public' },
               ]}
             />
-            <Select
-              name="locale"
-              label="Language"
-              options={[
-                { value: 'en', label: 'English' },
-                { value: 'bn', label: 'বাংলা' },
-              ]}
-            />
             <Input name="publicContactEmail" label="Public contact email" type="email" />
             <Input name="publicContactPhone" label="Public contact phone" />
             <Input name="publicWebsiteUrl" label="Public website" type="url" />
@@ -239,12 +283,44 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
         </Card>
       ) : null}
 
-      <Card title="Tournament dashboard" description={`${tournaments.length} tournament(s)`}>
-        {tournaments.length ? (
+      <section className="tournament-directory">
+        <div className="tournament-directory__heading">
+          <div>
+            <span>Competition directory</span>
+            <h2>Your tournaments</h2>
+            <p>
+              Open a competition to manage its fixtures, squads, scoring, statistics and broadcast
+              setup.
+            </p>
+          </div>
+          <div className="tournament-directory__filters">
+            <SearchInput
+              aria-label="Search tournaments"
+              placeholder="Search tournaments"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              options={[
+                { value: 'ALL', label: 'All statuses' },
+                { value: 'DRAFT', label: 'Draft' },
+                { value: 'REGISTRATION', label: 'Registration' },
+                { value: 'SCHEDULED', label: 'Scheduled' },
+                { value: 'ACTIVE', label: 'Active' },
+                { value: 'COMPLETED', label: 'Completed' },
+                { value: 'ARCHIVED', label: 'Archived' },
+              ]}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            />
+          </div>
+        </div>
+        {filteredTournaments.length ? (
           <div className="tournament-grid">
-            {tournaments.map((tournament) => (
+            {filteredTournaments.map((tournament) => (
               <article className="tournament-card" key={tournament.id}>
-                <div>
+                <div className="tournament-card__badges">
                   <Badge tone={tournament.status === 'ACTIVE' ? 'live' : 'brand'}>
                     {tournament.status}
                   </Badge>
@@ -254,23 +330,93 @@ export function TournamentListClient({ apiUrl }: { apiUrl: string }) {
                 <p>
                   {tournament.sport.name} · {tournament.city || tournament.countryCode}
                 </p>
-                <div className="auth-links">
-                  <Link href={`/dashboard/tournaments/${tournament.id}`}>Manage</Link>
-                  {tournament.publishedAt && tournament.visibility !== 'PRIVATE' ? (
-                    <Link href={`/tournaments/${tournament.slug}`}>Public page</Link>
-                  ) : null}
+                <dl className="tournament-card__meta">
+                  <div>
+                    <dt>Starts</dt>
+                    <dd>
+                      {tournament.startsAt
+                        ? new Date(tournament.startsAt).toLocaleDateString()
+                        : 'Not set'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Venue</dt>
+                    <dd>{tournament.defaultVenue?.name ?? 'Flexible'}</dd>
+                  </div>
+                </dl>
+                <div className="tournament-card__actions">
+                  <Link
+                    className="ps-button ps-button--sm tournament-open-button"
+                    href={`/dashboard/tournaments/${tournament.id}`}
+                  >
+                    <span>Open tournament</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m13 5-1.4 1.4 4.6 4.6H4v2h12.2l-4.6 4.6L13 19l7-7-7-7Z" />
+                    </svg>
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="tournament-delete-button"
+                    disabled={busy}
+                    onClick={() => setDeleteTournament(tournament)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm3 2v7h2v-7H9Zm4 0v7h2v-7h-2Z" />
+                    </svg>
+                    Delete
+                  </Button>
                 </div>
               </article>
             ))}
           </div>
         ) : (
           <EmptyState
-            title="No tournaments yet"
-            description="Create a draft tournament to configure its public page and assignments."
+            title={
+              query || statusFilter !== 'ALL' ? 'No matching tournaments' : 'No tournaments yet'
+            }
+            description={
+              query || statusFilter !== 'ALL'
+                ? 'Change the search or status filter.'
+                : 'Create a draft tournament to configure teams, fixtures and its public page.'
+            }
             action={<Button onClick={() => setShowCreate(true)}>Create tournament</Button>}
           />
         )}
-      </Card>
+      </section>
+      <AlertDialog
+        open={Boolean(deleteTournament)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setDeleteTournament(undefined);
+        }}
+        title={`Delete ${deleteTournament?.name ?? 'tournament'}?`}
+        description="This tournament will be removed from active management and public access."
+        footer={
+          <>
+            <Button variant="ghost" disabled={busy} onClick={() => setDeleteTournament(undefined)}>
+              Keep tournament
+            </Button>
+            <Button variant="danger" loading={busy} onClick={() => void confirmDelete()}>
+              Delete tournament
+            </Button>
+          </>
+        }
+      >
+        <div className="tournament-delete-warning">
+          <span aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2 1 21h22L12 2Zm0 6 1 7h-2l1-7Zm0 10a1.25 1.25 0 1 1 0 2.5A1.25 1.25 0 0 1 12 18Z" />
+            </svg>
+          </span>
+          <div>
+            <strong>This action affects the full competition.</strong>
+            <p>
+              Fixtures, scoring access, assignments, registrations, and broadcast overlays will be
+              disabled. Historical records remain protected for audit integrity.
+            </p>
+          </div>
+        </div>
+      </AlertDialog>
     </OrganizerDashboardShell>
   );
 }

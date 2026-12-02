@@ -13,6 +13,7 @@
   "dependencies": {
     "@playsync/config": "workspace:*",
     "@playsync/cricket-engine": "workspace:*",
+    "@playsync/football-engine": "workspace:*",
     "@playsync/ui": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",

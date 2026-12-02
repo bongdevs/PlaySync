@@ -1,5 +1,5 @@
 import { getFrontendConfig } from '@playsync/config';
-import { TournamentDetailClient } from './tournament-detail-client';
+import { TournamentOverviewClient } from './tournament-overview-client';
 
 export default async function TournamentDetailPage({
   params,
@@ -8,6 +8,9 @@ export default async function TournamentDetailPage({
 }) {
   const { tournamentId } = await params;
   return (
-    <TournamentDetailClient apiUrl={getFrontendConfig('web').apiUrl} tournamentId={tournamentId} />
+    <TournamentOverviewClient
+      apiUrl={getFrontendConfig('web').apiUrl}
+      tournamentId={tournamentId}
+    />
   );
 }

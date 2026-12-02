@@ -56,7 +56,91 @@ function TeamMark({ team }: { team: OverlayTeam | undefined }) {
   );
 }
 
+function footballEventLabel(type: string) {
+  if (type.includes('OWN_GOAL')) return 'Own goal';
+  if (type.includes('PENALTY_GOAL')) return 'Penalty goal';
+  if (type.includes('GOAL')) return 'Goal';
+  if (type.includes('SECOND_YELLOW')) return 'Second yellow';
+  if (type.includes('YELLOW')) return 'Yellow card';
+  if (type.includes('RED')) return 'Red card';
+  if (type.includes('SUBSTITUTE')) return 'Substitution';
+  return type.replaceAll('_', ' ').toLowerCase();
+}
+
+function FootballRecent({
+  snapshot,
+  title = 'MATCH EVENTS',
+  limit = 4,
+}: {
+  snapshot: OverlaySnapshot;
+  title?: string;
+  limit?: number;
+}) {
+  const football = snapshot.score.football;
+  if (!football) return null;
+  const events = [...football.timeline].reverse().slice(0, limit);
+  return (
+    <section className="graphic football-events">
+      <header>
+        <span>{title}</span>
+        <strong>{football.clock}</strong>
+      </header>
+      {events.length ? (
+        events.map((entry) => (
+          <div className="football-event-row" key={entry.sequence}>
+            <b>{entry.minute}&apos;</b>
+            <TeamMark team={snapshot.teams.find((team) => team.side === entry.side)} />
+            <span>
+              <strong>{footballEventLabel(entry.type)}</strong>
+              <small>{playerName(entry.playerId, snapshot.teams)}</small>
+            </span>
+          </div>
+        ))
+      ) : (
+        <div className="empty-row">Waiting for the first match event</div>
+      )}
+    </section>
+  );
+}
+
 function Scorebar({ snapshot }: { snapshot: OverlaySnapshot }) {
+  if (snapshot.score.football) {
+    const football = snapshot.score.football;
+    return (
+      <section className="graphic scorebar football-scorebar" aria-label="Live football score">
+        <div className="graphic-accent" />
+        <div className="football-competition">
+          <span>{snapshot.match.tournamentName}</span>
+          <b>{football.clockRunning ? 'LIVE' : football.phase.replaceAll('_', ' ')}</b>
+        </div>
+        <div className="football-team football-team--home">
+          <div className="team-copy">
+            <strong>{snapshot.teams[0]?.shortName ?? 'HOME'}</strong>
+            <span>{snapshot.teams[0]?.name ?? 'Home'}</span>
+          </div>
+          <TeamMark team={snapshot.teams[0]} />
+        </div>
+        <div className="football-score">
+          <strong>
+            {football.home} – {football.away}
+          </strong>
+          <b>{football.clock}</b>
+          <span>
+            {football.shootout.HOME.attempts || football.shootout.AWAY.attempts
+              ? `PEN ${football.shootout.HOME.scored}–${football.shootout.AWAY.scored}`
+              : football.phase.replaceAll('_', ' ')}
+          </span>
+        </div>
+        <div className="football-team football-team--away">
+          <TeamMark team={snapshot.teams[1]} />
+          <div className="team-copy">
+            <strong>{snapshot.teams[1]?.shortName ?? 'AWAY'}</strong>
+            <span>{snapshot.teams[1]?.name ?? 'Away'}</span>
+          </div>
+        </div>
+      </section>
+    );
+  }
   const batting = snapshot.teams[0];
   const opponent = snapshot.teams[1];
   return (
@@ -88,6 +172,7 @@ function Scorebar({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function Batters({ snapshot }: { snapshot: OverlaySnapshot }) {
+  if (snapshot.score.football) return <FootballRecent snapshot={snapshot} title="RECENT EVENTS" />;
   const rows = batterRows(snapshot);
   const ids = [snapshot.score.striker, snapshot.score.nonStriker].filter(Boolean);
   const visible = ids.length ? rows.filter((row) => ids.includes(row.id)) : rows.slice(-2);
@@ -119,6 +204,8 @@ function Batters({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function Bowler({ snapshot }: { snapshot: OverlaySnapshot }) {
+  if (snapshot.score.football)
+    return <FootballRecent snapshot={snapshot} title="LATEST MATCH EVENT" limit={1} />;
   const rows = bowlerRows(snapshot);
   const current = rows.find((row) => row.id === snapshot.score.currentBowler) ?? rows.at(-1);
   return (
@@ -146,6 +233,8 @@ function Bowler({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function LastOver({ snapshot }: { snapshot: OverlaySnapshot }) {
+  if (snapshot.score.football)
+    return <FootballRecent snapshot={snapshot} title="MATCH TIMELINE" limit={6} />;
   return (
     <section className="graphic last-over">
       <header>
@@ -168,6 +257,47 @@ function LastOver({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function FullScorecard({ snapshot }: { snapshot: OverlaySnapshot }) {
+  if (snapshot.score.football) {
+    const football = snapshot.score.football;
+    return (
+      <section className="graphic scorecard football-match-card">
+        <header className="scorecard-title">
+          <div>
+            <span>{snapshot.match.tournamentName}</span>
+            <strong>
+              {snapshot.match.roundLabel ?? snapshot.match.name ?? snapshot.match.code}
+            </strong>
+          </div>
+          <b>{football.phase.replaceAll('_', ' ')}</b>
+        </header>
+        <div className="football-match-score">
+          <div>
+            <TeamMark team={snapshot.teams[0]} />
+            <strong>{snapshot.teams[0]?.name ?? 'Home'}</strong>
+          </div>
+          <span>{football.home}</span>
+          <b>{football.clock}</b>
+          <span>{football.away}</span>
+          <div>
+            <TeamMark team={snapshot.teams[1]} />
+            <strong>{snapshot.teams[1]?.name ?? 'Away'}</strong>
+          </div>
+        </div>
+        <div className="football-match-events">
+          {[...football.timeline]
+            .reverse()
+            .slice(0, 8)
+            .map((entry) => (
+              <div key={entry.sequence}>
+                <b>{entry.minute}&apos;</b>
+                <span>{footballEventLabel(entry.type)}</span>
+                <strong>{playerName(entry.playerId, snapshot.teams)}</strong>
+              </div>
+            ))}
+        </div>
+      </section>
+    );
+  }
   const batters = batterRows(snapshot);
   const bowlers = bowlerRows(snapshot);
   return (
@@ -221,6 +351,7 @@ function FullScorecard({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function PlayingXi({ snapshot }: { snapshot: OverlaySnapshot }) {
+  const football = snapshot.score.football;
   return (
     <section className="graphic lineup">
       {snapshot.teams.map((team) => (
@@ -233,13 +364,18 @@ function PlayingXi({ snapshot }: { snapshot: OverlaySnapshot }) {
             </div>
           </header>
           <ol>
-            {team.players.slice(0, 11).map((player) => (
+            {(football
+              ? team.players.filter((player) =>
+                  football.lineups[team.side]?.starters.includes(player.id),
+                )
+              : team.players.slice(0, 11)
+            ).map((player) => (
               <li key={player.id}>
                 <small>{player.shirtNumber ?? '—'}</small>
                 <span>{player.name}</span>
                 <em>
                   {player.captain ? 'C' : ''}
-                  {player.wicketkeeper ? 'WK' : ''}
+                  {football ? player.role : player.wicketkeeper ? 'WK' : ''}
                 </em>
               </li>
             ))}
@@ -251,6 +387,7 @@ function PlayingXi({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function PointsTable({ snapshot }: { snapshot: OverlaySnapshot }) {
+  const football = Boolean(snapshot.score.football);
   return (
     <section className="graphic points-table">
       <header>
@@ -260,7 +397,7 @@ function PointsTable({ snapshot }: { snapshot: OverlaySnapshot }) {
       <div className="points-head">
         <span>TEAM</span>
         <span>P</span>
-        <span>W</span>
+        <span>{football ? 'GD' : 'W'}</span>
         <span>PTS</span>
       </div>
       {snapshot.standings.map((row, index) => {
@@ -271,17 +408,36 @@ function PointsTable({ snapshot }: { snapshot: OverlaySnapshot }) {
             <TeamMark team={team} />
             <span>{row.name}</span>
             <small>{row.played}</small>
-            <small>{row.won}</small>
+            <small>{football ? row.goalDifference : row.won}</small>
             <b>{row.points}</b>
           </div>
         );
       })}
-      <footer>2 points for a win · 1 for a tie or no result</footer>
+      <footer>
+        {football
+          ? 'Football table · goal difference ranking'
+          : '2 points for a win · 1 for a tie or no result'}
+      </footer>
     </section>
   );
 }
 
 function MatchResult({ snapshot }: { snapshot: OverlaySnapshot }) {
+  const football = snapshot.score.football;
+  if (football) {
+    const winner = football.result?.winner === 'AWAY' ? snapshot.teams[1] : snapshot.teams[0];
+    return (
+      <section className="graphic result">
+        <span>{football.result ? 'MATCH RESULT' : football.phase.replaceAll('_', ' ')}</span>
+        <TeamMark team={winner} />
+        <strong>{football.result?.draw ? 'DRAW' : (winner?.name ?? snapshot.match.status)}</strong>
+        <p>
+          {football.home} – {football.away}
+          {football.result?.decidedBy ? ` · ${football.result.decidedBy}` : ''}
+        </p>
+      </section>
+    );
+  }
   const result = snapshot.score.result;
   const winner = result?.winner === 'B' ? snapshot.teams[1] : snapshot.teams[0];
   return (
@@ -301,14 +457,30 @@ function MatchResult({ snapshot }: { snapshot: OverlaySnapshot }) {
 }
 
 function Sponsor({ snapshot }: { snapshot: OverlaySnapshot }) {
+  const sponsors = snapshot.sponsors?.length
+    ? snapshot.sponsors
+    : snapshot.sponsor
+      ? [snapshot.sponsor]
+      : [];
+  const [activeIndex, setActiveIndex] = useState(0);
+  useEffect(() => {
+    setActiveIndex(0);
+    if (sponsors.length < 2) return;
+    const timer = window.setInterval(
+      () => setActiveIndex((current) => (current + 1) % sponsors.length),
+      8_000,
+    );
+    return () => window.clearInterval(timer);
+  }, [sponsors.length]);
+  const sponsor = sponsors[activeIndex];
   return (
     <section className="graphic sponsor">
       <span>PRESENTED BY</span>
-      {snapshot.sponsor?.logoUrl ? (
+      {sponsor?.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={snapshot.sponsor.logoUrl} alt={snapshot.sponsor.name} />
+        <img src={sponsor.logoUrl} alt={sponsor.name} />
       ) : (
-        <strong>{snapshot.sponsor?.name ?? 'SPONSOR'}</strong>
+        <strong>{sponsor?.name ?? 'SPONSOR'}</strong>
       )}
     </section>
   );
@@ -322,21 +494,45 @@ function EventAnimation({
   event: OverlayRealtimeEvent | null;
 }) {
   const type = event?.eventType.toUpperCase() ?? '';
-  const label = type.includes('WICKET')
+  const deliveryRuns = Number(event?.payload.runs ?? 0);
+  const deliveryWicket = Boolean(event?.payload.wicket);
+  const label = deliveryWicket
     ? 'WICKET!'
-    : type.includes('SIX')
+    : type.includes('RECORD_DELIVERY') && deliveryRuns === 6
       ? 'SIX!'
-      : type.includes('FOUR')
+      : type.includes('RECORD_DELIVERY') && deliveryRuns === 4
         ? 'FOUR!'
-        : type.includes('RESULT')
-          ? 'MATCH RESULT'
-          : '';
+        : type.includes('OWN_GOAL')
+          ? 'OWN GOAL'
+          : type.includes('GOAL')
+            ? 'GOAL!'
+            : type.includes('SECOND_YELLOW')
+              ? 'SECOND YELLOW'
+              : type.includes('YELLOW_CARD')
+                ? 'YELLOW CARD'
+                : type.includes('RED_CARD')
+                  ? 'RED CARD'
+                  : type.includes('SUBSTITUTE')
+                    ? 'SUBSTITUTION'
+                    : type.includes('WICKET')
+                      ? 'WICKET!'
+                      : type.includes('SIX')
+                        ? 'SIX!'
+                        : type.includes('FOUR')
+                          ? 'FOUR!'
+                          : type.includes('RESULT')
+                            ? 'MATCH RESULT'
+                            : '';
   if (!label) return null;
+  const eventPlayer = playerName(
+    typeof event?.payload.playerId === 'string' ? event.payload.playerId : undefined,
+    snapshot.teams,
+  );
   return (
     <section className="event-burst" key={event?.eventId}>
       <span>{snapshot.match.tournamentName}</span>
       <strong>{label}</strong>
-      <small>{snapshot.teams[0]?.shortName ?? snapshot.match.code}</small>
+      <small>{eventPlayer === '—' ? snapshot.match.code : eventPlayer}</small>
     </section>
   );
 }
@@ -386,14 +582,19 @@ export function OverlayClient({
   const [snapshot, setSnapshot] = useState<OverlaySnapshot>();
   const [status, setStatus] = useState<Status>('connecting');
   const [event, setEvent] = useState<OverlayRealtimeEvent | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const dedupe = useMemo(() => new AnimationDeduplicator(), []);
   const socketRef = useRef<Socket | null>(null);
   const preview =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('preview');
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     let active = true;
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
     const snapshotUrl = `${apiUrl}/overlays/${encodeURIComponent(secureToken)}/snapshot`;
     const recover = async () => {
       try {
@@ -445,10 +646,15 @@ export function OverlayClient({
     socket.on('disconnect', (reason) => {
       if (reason !== 'io client disconnect') setStatus('disconnected');
     });
-    heartbeat = setInterval(() => socket.connected && socket.emit('overlay.heartbeat'), 15_000);
+    const heartbeat = setInterval(
+      () => socket.connected && socket.emit('overlay.heartbeat'),
+      15_000,
+    );
+    const snapshotFallback = setInterval(() => void recover(), 15_000);
     return () => {
       active = false;
-      if (heartbeat) clearInterval(heartbeat);
+      clearInterval(heartbeat);
+      clearInterval(snapshotFallback);
       socket.disconnect();
     };
   }, [apiUrl, dedupe, preview, secureToken]);
@@ -482,6 +688,26 @@ export function OverlayClient({
     '--home': snapshot.configuration.homeColor,
     '--away': snapshot.configuration.awayColor,
   } as React.CSSProperties;
+  const displaySnapshot = snapshot.score.football
+    ? {
+        ...snapshot,
+        score: {
+          ...snapshot.score,
+          football: {
+            ...snapshot.score.football,
+            clock: (() => {
+              const elapsed =
+                snapshot.score.football.clockSeconds +
+                (snapshot.score.football.clockRunning
+                  ? Math.max(0, now - Date.parse(snapshot.generatedAt)) / 1000
+                  : 0);
+              const seconds = Math.max(0, Math.floor(elapsed));
+              return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+            })(),
+          },
+        },
+      }
+    : snapshot;
   return (
     <main
       className={`overlay-canvas overlay-canvas--${snapshot.configuration.position} overlay-canvas--${snapshot.configuration.horizontal}`}
@@ -491,7 +717,7 @@ export function OverlayClient({
       {preview && status !== 'live' ? <div className="connection-state">Reconnecting…</div> : null}
       <Graphic
         kind={overlayKind}
-        snapshot={{ ...snapshot, score: snapshot.score ?? emptyScore }}
+        snapshot={{ ...displaySnapshot, score: displaySnapshot.score ?? emptyScore }}
         event={event}
       />
     </main>

@@ -91,9 +91,9 @@ export function DesignSystemPreview() {
               <span>Display</span>
               <strong>Every match in sync.</strong>
             </div>
-            <div lang="bn">
-              <span>বাংলা</span>
-              <strong>প্রতিটি ম্যাচ, একই ছন্দে।</strong>
+            <div>
+              <span>Body</span>
+              <strong>Clear match operations on every screen.</strong>
             </div>
           </div>
         </PreviewSection>

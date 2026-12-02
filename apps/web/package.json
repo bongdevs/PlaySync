@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "start": "node ../../packages/config/dist/next-cli.js web start",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa:load": "node scripts/qa-load.mjs"
   },
   "dependencies": {
     "@playsync/config": "workspace:*",

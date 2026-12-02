@@ -1,6 +1,6 @@
 'use client';
 
-import { AuthenticationShell, Button, Input, Select } from '@playsync/ui';
+import { AuthenticationShell, Button, Input } from '@playsync/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -53,7 +53,7 @@ export function AuthForm({ mode, token, apiUrl }: { mode: Mode; token: string; a
             displayName: data.get('displayName'),
             email: data.get('email'),
             password: data.get('password'),
-            locale: data.get('locale'),
+            locale: 'en',
           }),
         });
         setMessage(result.message);
@@ -111,16 +111,6 @@ export function AuthForm({ mode, token, apiUrl }: { mode: Mode; token: string; a
                 : 'At least 12 characters with upper/lowercase letters and a number.'
             }
             required
-          />
-        ) : null}
-        {mode === 'register' ? (
-          <Select
-            name="locale"
-            label="Language"
-            options={[
-              { label: 'English', value: 'en' },
-              { label: 'বাংলা', value: 'bn' },
-            ]}
           />
         ) : null}
         {['reset-password', 'verify-email'].includes(mode) && !token ? (

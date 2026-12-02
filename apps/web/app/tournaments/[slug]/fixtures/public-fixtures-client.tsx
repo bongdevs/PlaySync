@@ -46,7 +46,7 @@ export function PublicFixturesClient({ apiUrl, slug }: { apiUrl: string; slug: s
       </PublicTournamentShell>
     );
   return (
-    <PublicTournamentShell tournament="Fixtures">
+    <PublicTournamentShell tournament="Fixtures" slug={slug}>
       <div className="tournament-content">
         <Card title="Fixtures" description="Published schedule">
           <div className="public-detail-list">

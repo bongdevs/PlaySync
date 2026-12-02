@@ -11,9 +11,6 @@ export default function MarketingPage() {
             Run tournaments, score live, publish public results, and power broadcast graphics from
             one dependable platform.
           </p>
-          <p lang="bn" className="marketing-hero__bangla">
-            টুর্নামেন্ট পরিচালনা, লাইভ স্কোর এবং সম্প্রচার—সবকিছু একই ছন্দে।
-          </p>
           <div className="marketing-hero__actions">
             <a className="ps-button ps-button--primary ps-button--lg" href="/dashboard">
               Explore organizer shell
@@ -53,7 +50,7 @@ export default function MarketingPage() {
       <section className="marketing-stats" id="platform" aria-label="Platform preview statistics">
         <StatCard label="Tournament formats" value="Flexible" change="One match or a full season" />
         <StatCard label="Scoring surfaces" value="3 apps" change="Organizer, scorer, and OBS" />
-        <StatCard label="Launch languages" value="বাংলা + EN" change="Designed for both scripts" />
+        <StatCard label="Product language" value="English" change="Consistent across every app" />
       </section>
 
       <section className="marketing-feature" id="sports">

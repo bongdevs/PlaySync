@@ -34,6 +34,8 @@ function iso(form: FormData, key: string): string | null {
   return typeof value === 'string' && value ? new Date(value).toISOString() : null;
 }
 
+type Sponsor = { name: string; websiteUrl?: string | null };
+
 export function TournamentDetailClient({
   apiUrl,
   tournamentId,
@@ -47,6 +49,7 @@ export function TournamentDetailClient({
   const [sports, setSports] = useState<Sport[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [venues, setVenues] = useState<VenueOption[]>([]);
+  const [sponsors, setSponsors] = useState<Sponsor[]>([{ name: '', websiteUrl: '' }]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,6 +75,7 @@ export function TournamentDetailClient({
       setUser(me);
       setSports(sportData);
       setTournament(item);
+      setSponsors(item.sponsorInfo.length ? item.sponsorInfo : [{ name: '', websiteUrl: '' }]);
       setMembers(memberData);
       setVenues(venueData);
     } catch (caught) {
@@ -124,18 +128,16 @@ export function TournamentDetailClient({
               registrationOpensAt: iso(form, 'registrationOpensAt'),
               registrationClosesAt: iso(form, 'registrationClosesAt'),
               visibility: form.get('visibility'),
-              locale: form.get('locale'),
+              locale: 'en',
               publicContactEmail: form.get('publicContactEmail'),
               publicContactPhone: form.get('publicContactPhone'),
               publicWebsiteUrl: form.get('publicWebsiteUrl'),
-              sponsorInfo: form.get('sponsorName')
-                ? [
-                    {
-                      name: form.get('sponsorName'),
-                      websiteUrl: form.get('sponsorWebsiteUrl'),
-                    },
-                  ]
-                : [],
+              sponsorInfo: sponsors
+                .map((sponsor) => ({
+                  name: sponsor.name.trim(),
+                  websiteUrl: sponsor.websiteUrl?.trim() || null,
+                }))
+                .filter((sponsor) => sponsor.name),
               publicSettings: tournament?.publicSettings ?? {
                 showSponsors: true,
                 showContact: true,
@@ -165,7 +167,7 @@ export function TournamentDetailClient({
 
   if (!tournament || !user) {
     return (
-      <OrganizerDashboardShell>
+      <OrganizerDashboardShell title="Tournament settings">
         {error ? (
           <p className="form-notice form-notice--error" role="alert">
             {error}
@@ -178,41 +180,49 @@ export function TournamentDetailClient({
   }
 
   const organizationId = user.activeOrganizationId;
-  const sponsor = tournament.sponsorInfo[0];
   return (
-    <OrganizerDashboardShell>
+    <OrganizerDashboardShell title="Tournament settings">
       <Breadcrumb
         items={[
           { label: 'Workspace', href: '/dashboard' },
           { label: 'Tournaments', href: '/dashboard/tournaments' },
-          { label: tournament.name },
+          { label: tournament.name, href: `/dashboard/tournaments/${tournamentId}` },
+          { label: 'Settings' },
         ]}
       />
-      <div className="dashboard-intro">
+      <section className="management-hero management-hero--settings">
         <div>
-          <div className="component-row">
-            <Badge tone={tournament.status === 'ACTIVE' ? 'live' : 'brand'}>
-              {tournament.status}
-            </Badge>
-            <Badge>{tournament.visibility}</Badge>
-          </div>
-          <h2>{tournament.name}</h2>
-          <p>
-            {tournament.sport.name} · /tournaments/{tournament.slug}
-          </p>
+          <Badge tone="brand">Tournament administration</Badge>
+          <h1>Settings for {tournament.name}</h1>
+          <p>Manage tournament identity, schedule, public information, branding and access.</p>
         </div>
-        {tournament.publishedAt && tournament.visibility !== 'PRIVATE' ? (
-          <Button variant="outline" onClick={() => router.push(`/tournaments/${tournament.slug}`)}>
-            View public page
-          </Button>
-        ) : null}
-        <Button
-          variant="outline"
-          onClick={() => router.push(`/dashboard/tournaments/${tournamentId}/overlays`)}
-        >
-          Overlay studio
-        </Button>
-      </div>
+        <div className="management-hero__actions">
+          <Link
+            className="ps-button ps-button--outline ps-button--md"
+            href={`/dashboard/tournaments/${tournamentId}`}
+          >
+            Tournament overview
+          </Link>
+        </div>
+        <dl className="management-summary">
+          <div>
+            <dt>Status</dt>
+            <dd>{tournament.status}</dd>
+          </div>
+          <div>
+            <dt>Visibility</dt>
+            <dd>{tournament.visibility}</dd>
+          </div>
+          <div>
+            <dt>Sport</dt>
+            <dd>{tournament.sport.name}</dd>
+          </div>
+          <div>
+            <dt>Venue</dt>
+            <dd>{tournament.defaultVenue?.name ?? 'Flexible'}</dd>
+          </div>
+        </dl>
+      </section>
       {error ? (
         <p className="form-notice form-notice--error" role="alert">
           {error}
@@ -225,6 +235,7 @@ export function TournamentDetailClient({
       ) : null}
 
       <Card
+        id="details"
         title="Tournament details"
         description="Completed tournaments require elevated permission; archived tournaments are read-only."
       >
@@ -306,15 +317,6 @@ export function TournamentDetailClient({
               { value: 'PUBLIC', label: 'Public' },
             ]}
           />
-          <Select
-            name="locale"
-            label="Language"
-            defaultValue={tournament.locale}
-            options={[
-              { value: 'en', label: 'English' },
-              { value: 'bn', label: 'বাংলা' },
-            ]}
-          />
           <Input
             name="publicContactEmail"
             label="Public contact email"
@@ -332,13 +334,65 @@ export function TournamentDetailClient({
             type="url"
             defaultValue={tournament.publicWebsiteUrl ?? ''}
           />
-          <Input name="sponsorName" label="Sponsor name" defaultValue={sponsor?.name ?? ''} />
-          <Input
-            name="sponsorWebsiteUrl"
-            label="Sponsor website"
-            type="url"
-            defaultValue={sponsor?.websiteUrl ?? ''}
-          />
+          <div className="sponsor-editor">
+            <div>
+              <strong>Sponsors</strong>
+              <p>
+                Add one sponsor on the free package. Multiple sponsors rotate when the tournament
+                package includes sponsor rotation.
+              </p>
+            </div>
+            {sponsors.map((sponsor, index) => (
+              <div className="sponsor-editor__row" key={index}>
+                <Input
+                  label={`Sponsor ${index + 1} name`}
+                  value={sponsor.name}
+                  onChange={(event) =>
+                    setSponsors((current) =>
+                      current.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, name: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+                <Input
+                  label={`Sponsor ${index + 1} website`}
+                  type="url"
+                  value={sponsor.websiteUrl ?? ''}
+                  onChange={(event) =>
+                    setSponsors((current) =>
+                      current.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, websiteUrl: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+                {sponsors.length > 1 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setSponsors((current) =>
+                        current.filter((_, itemIndex) => itemIndex !== index),
+                      )
+                    }
+                  >
+                    Remove sponsor
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={sponsors.length >= 30}
+              onClick={() => setSponsors((current) => [...current, { name: '', websiteUrl: '' }])}
+            >
+              Add sponsor
+            </Button>
+          </div>
           <div className="tournament-form__actions">
             <Button type="submit" loading={busy} disabled={tournament.status === 'ARCHIVED'}>
               Save changes
@@ -348,6 +402,7 @@ export function TournamentDetailClient({
       </Card>
 
       <Card
+        id="branding"
         title="Branding and rules"
         description="Files are written through LocalStorageProvider."
       >
@@ -373,7 +428,7 @@ export function TournamentDetailClient({
         </div>
       </Card>
 
-      <Card title="Lifecycle" description="Transitions are revalidated by the API.">
+      <Card id="lifecycle" title="Lifecycle" description="Transitions are revalidated by the API.">
         <div className="component-row">
           {tournament.status === 'DRAFT' ? (
             <Button
@@ -450,7 +505,11 @@ export function TournamentDetailClient({
         </div>
       </Card>
 
-      <Card title="Tournament assignments" description="Assign active organization members.">
+      <Card
+        id="assignments"
+        title="Tournament assignments"
+        description="Assign active organization members."
+      >
         <form
           className="settings-form"
           onSubmit={(event) => {

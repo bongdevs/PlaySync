@@ -1,6 +1,5 @@
-import { getFrontendConfig } from '@playsync/config';
-import { ParticipantsClient } from './participants-client';
+import { redirect } from 'next/navigation';
 
 export default function ParticipantsPage() {
-  return <ParticipantsClient apiUrl={getFrontendConfig('web').apiUrl} />;
+  redirect('/dashboard/tournaments');
 }

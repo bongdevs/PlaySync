@@ -98,7 +98,12 @@ export function OverlayStudioClient({
         );
         setUser(me);
         setMatches(response.items);
-        setMatchId(response.items[0]?.id ?? '');
+        const requestedMatchId = new URLSearchParams(window.location.search).get('matchId');
+        setMatchId(
+          response.items.some((match) => match.id === requestedMatchId)
+            ? (requestedMatchId ?? '')
+            : (response.items[0]?.id ?? ''),
+        );
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : 'Overlay studio could not be loaded.');
       }
