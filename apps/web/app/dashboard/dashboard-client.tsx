@@ -424,7 +424,10 @@ export function DashboardClient({ apiUrl }: { apiUrl: string }) {
                     event.preventDefault();
                     const form = event.currentTarget;
                     const data = new FormData(form);
-                    const memberId = String(data.get('memberId') ?? '');
+                    const memberIdValue = data.get('memberId');
+                    const memberId = typeof memberIdValue === 'string' ? memberIdValue : '';
+                    const passwordValue = data.get('password');
+                    const password = typeof passwordValue === 'string' ? passwordValue : '';
                     const target = members.find((member) => member.id === memberId);
                     if (!target) return;
                     if (
@@ -437,7 +440,10 @@ export function DashboardClient({ apiUrl }: { apiUrl: string }) {
                       () =>
                         apiRequest(apiUrl, `/organizations/${active.id}/ownership-transfer`, {
                           method: 'POST',
-                          body: JSON.stringify({ memberId, password: data.get('password') }),
+                          body: JSON.stringify({
+                            memberId,
+                            password,
+                          }),
                         }),
                       `Ownership transferred to ${target.user.displayName}.`,
                     ).then(() => form.reset());
