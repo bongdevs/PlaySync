@@ -14,7 +14,7 @@ export const registerSchema = z.object({
   email,
   password,
   displayName: z.string().trim().min(2).max(160),
-  locale: z.enum(['en', 'bn']).default('en'),
+  locale: z.literal('en').default('en'),
 });
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
 export const tokenSchema = z.object({ token });

@@ -100,6 +100,20 @@ export class TournamentController {
     );
   }
 
+  @Delete(':tournamentId')
+  @RequirePermissions('tournaments.manage')
+  delete(
+    @Param('organizationId') organizationId: string,
+    @Param('tournamentId') tournamentId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.tournaments.delete(
+      request.principal.userId,
+      parseInput(idSchema, organizationId),
+      parseInput(idSchema, tournamentId),
+    );
+  }
+
   @Post(':tournamentId/duplicate')
   @RequirePermissions('tournaments.manage')
   duplicate(

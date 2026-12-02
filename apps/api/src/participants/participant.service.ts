@@ -10,6 +10,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { StorageProvider } from '../infrastructure/storage.provider.js';
 import { OrganizationService } from '../organizations/organization.service.js';
+import { FeatureGuardService } from '../entitlements/feature-guard.service.js';
+import { matchesDeclaredFileType } from '../security/file-signature.js';
 import type {
   OfficialInput,
   PlayerInput,
@@ -28,6 +30,7 @@ export class ParticipantService {
     private readonly database: DatabaseService,
     private readonly organizations: OrganizationService,
     private readonly storage: StorageProvider,
+    private readonly entitlements: FeatureGuardService,
   ) {}
 
   private notFound() {
@@ -147,6 +150,11 @@ export class ParticipantService {
       throw new BadRequestException({
         code: 'FILE_TYPE_INVALID',
         message: 'Use a JPG, PNG, or WebP image.',
+      });
+    if (!matchesDeclaredFileType(file.buffer, file.mimetype))
+      throw new BadRequestException({
+        code: 'FILE_CONTENT_INVALID',
+        message: 'The file contents do not match the declared image type.',
       });
     if (file.size > this.config.auth.maxUploadBytes)
       throw new BadRequestException({
@@ -279,6 +287,11 @@ export class ParticipantService {
       throw new BadRequestException({
         code: 'FILE_TYPE_INVALID',
         message: 'Use a JPG, PNG, or WebP image.',
+      });
+    if (!matchesDeclaredFileType(file.buffer, file.mimetype))
+      throw new BadRequestException({
+        code: 'FILE_CONTENT_INVALID',
+        message: 'The file contents do not match the declared image type.',
       });
     if (file.size > this.config.auth.maxUploadBytes)
       throw new BadRequestException({
@@ -440,6 +453,15 @@ export class ParticipantService {
     await this.authorize(userId, organizationId, true);
     await this.requiredTournament(organizationId, tournamentId);
     await this.requiredTeam(organizationId, teamId);
+    const teamCount = await this.database.tournamentTeamRegistration.count({
+      where: {
+        organizationId,
+        tournamentId,
+        deletedAt: null,
+        status: { not: 'WITHDRAWN' },
+      },
+    });
+    await this.entitlements.assertCapacity(tournamentId, 'max_teams', teamCount);
     try {
       const registration = await this.database.tournamentTeamRegistration.create({
         data: { organizationId, tournamentId, teamId },

@@ -11,7 +11,7 @@ import {
 } from '@playsync/fixture-engine';
 import { DatabaseService } from '../database/database.service.js';
 import { OrganizationService } from '../organizations/organization.service.js';
-import type { GenerateInput, MatchInput } from './fixture.schemas.js';
+import type { GenerateInput, MatchInput, RescheduleInput } from './fixture.schemas.js';
 
 @Injectable()
 export class FixtureService {
@@ -74,7 +74,7 @@ export class FixtureService {
           }
         : {}),
     };
-    const [total, items] = await Promise.all([
+    const [total, items, setting, rosters] = await Promise.all([
       this.database.match.count({ where }),
       this.database.match.findMany({
         where,
@@ -82,6 +82,7 @@ export class FixtureService {
         take: pageSize,
         orderBy: [{ scheduledAt: 'asc' }, { code: 'asc' }],
         include: {
+          sport: { select: { code: true } },
           participants: {
             where: { deletedAt: null },
             include: { team: { select: { id: true, name: true, shortName: true } } },
@@ -92,10 +93,125 @@ export class FixtureService {
             where: { deletedAt: null },
             include: { official: { select: { id: true, displayName: true, type: true } } },
           },
+          snapshots: { orderBy: { sequence: 'desc' }, take: 1, select: { state: true } },
+          cricketResult: {
+            include: {
+              winnerTeam: { select: { id: true, name: true } },
+              playerOfMatch: { select: { id: true, displayName: true } },
+            },
+          },
         },
       }),
+      this.database.tournamentSetting.findUnique({
+        where: { tournamentId },
+        select: { fixtureConfig: true },
+      }),
+      this.database.teamRoster.findMany({
+        where: { organizationId, tournamentId, status: 'ACTIVE', deletedAt: null },
+        select: { playerId: true, player: { select: { displayName: true } } },
+      }),
     ]);
-    return { items, page, pageSize, total, pageCount: Math.ceil(total / pageSize) };
+    const playerNames = new Map(
+      rosters.map((roster) => [roster.playerId, roster.player.displayName]),
+    );
+    const fixtureConfig = record(setting?.fixtureConfig);
+    return {
+      items: items.map(({ snapshots, cricketResult, ...match }) => ({
+        ...match,
+        resultSummary: this.resultSummary(match, snapshots[0]?.state, cricketResult, playerNames),
+      })),
+      scheduleConfig: {
+        startAt: typeof fixtureConfig.startAt === 'string' ? fixtureConfig.startAt : null,
+        intervalMinutes:
+          typeof fixtureConfig.intervalMinutes === 'number' ? fixtureConfig.intervalMinutes : 120,
+        venueIds: Array.isArray(fixtureConfig.venueIds)
+          ? fixtureConfig.venueIds.filter((value): value is string => typeof value === 'string')
+          : [],
+      },
+      page,
+      pageSize,
+      total,
+      pageCount: Math.ceil(total / pageSize),
+    };
+  }
+
+  private resultSummary(
+    match: { status: string; participants: Array<{ side: string; team: { name: string } | null }> },
+    snapshot: unknown,
+    cricketResult: {
+      outcome: string;
+      winnerTeam: { name: string } | null;
+      playerOfMatch: { displayName: string } | null;
+    } | null,
+    playerNames: Map<string, string>,
+  ) {
+    const state = record(snapshot);
+    const summary = {
+      homeScore: null as string | null,
+      awayScore: null as string | null,
+      winnerName: cricketResult?.winnerTeam?.name ?? null,
+      playerOfMatchName: cricketResult?.playerOfMatch?.displayName ?? null,
+      outcome: cricketResult?.outcome ?? null,
+      scoreDetail: null as string | null,
+    };
+    const score = record(state.score);
+    if (typeof score.HOME === 'number' && typeof score.AWAY === 'number') {
+      summary.homeScore = String(score.HOME);
+      summary.awayScore = String(score.AWAY);
+      const result = record(state.result);
+      const winner = result.winner;
+      if (winner === 'HOME' || winner === 'AWAY')
+        summary.winnerName =
+          match.participants.find((participant) => participant.side === winner)?.team?.name ?? null;
+      else if (result.draw === true) summary.outcome = 'DRAW';
+      summary.playerOfMatchName = this.footballBestPlayer(state, playerNames);
+    } else if (typeof state.score === 'number') {
+      summary.scoreDetail = `${state.score}/${typeof state.wickets === 'number' ? state.wickets : 0}${
+        typeof state.overs === 'string' ? ` (${state.overs} ov)` : ''
+      }`;
+    }
+    return match.status === 'COMPLETED' || match.status === 'FINAL' ? summary : null;
+  }
+
+  private footballBestPlayer(state: Record<string, unknown>, playerNames: Map<string, string>) {
+    const performance = new Map<
+      string,
+      { goals: number; assists: number; shootout: number; cards: number }
+    >();
+    const row = (id: string) => {
+      const current = performance.get(id) ?? { goals: 0, assists: 0, shootout: 0, cards: 0 };
+      performance.set(id, current);
+      return current;
+    };
+    for (const item of arrayRecords(state.goals)) {
+      if (typeof item.playerId === 'string' && item.type !== 'RECORD_OWN_GOAL')
+        row(item.playerId).goals++;
+      if (typeof item.relatedPlayerId === 'string') row(item.relatedPlayerId).assists++;
+    }
+    for (const item of arrayRecords(state.cards)) {
+      if (typeof item.playerId !== 'string') continue;
+      const color = record(item.payload).color;
+      row(item.playerId).cards += color === 'RED' ? 3 : 1;
+    }
+    for (const item of arrayRecords(state.timeline))
+      if (
+        item.type === 'RECORD_SHOOTOUT_ATTEMPT' &&
+        typeof item.playerId === 'string' &&
+        record(item.payload).scored === true
+      )
+        row(item.playerId).shootout++;
+    return (
+      [...performance.entries()]
+        .map(([id, value]) => ({
+          id,
+          name: playerNames.get(id) ?? 'Unknown player',
+          contributions: value.goals + value.assists + value.shootout,
+          rating: value.goals * 5 + value.assists * 3 + value.shootout * 2 - value.cards,
+        }))
+        .filter((player) => player.contributions > 0)
+        .sort((left, right) => right.rating - left.rating || left.name.localeCompare(right.name))[0]
+        ?.name ?? null
+    );
   }
 
   async create(userId: string, organizationId: string, tournamentId: string, input: MatchInput) {
@@ -108,26 +224,29 @@ export class FixtureService {
       input.awayTeamId,
     ]);
     try {
-      const match = await this.database.match.create({
-        data: {
-          organizationId,
-          tournamentId,
-          sportId: tournament.sportId,
-          code: input.code,
-          name: input.name ?? null,
-          roundLabel: input.roundLabel ?? null,
-          scheduledAt: input.scheduledAt ?? null,
-          venueId: input.venueId ?? null,
-          visibility: input.visibility,
-          isManuallyEdited: true,
-          participants: {
-            create: [
-              { organizationId, teamId: input.homeTeamId, side: 'HOME', displayOrder: 0 },
-              { organizationId, teamId: input.awayTeamId, side: 'AWAY', displayOrder: 1 },
-            ],
+      const match = await this.database.$transaction(async (tx) => {
+        await this.releaseDeletedCodes(tx, tournamentId, [input.code]);
+        return tx.match.create({
+          data: {
+            organizationId,
+            tournamentId,
+            sportId: tournament.sportId,
+            code: input.code,
+            name: input.name ?? null,
+            roundLabel: input.roundLabel ?? null,
+            scheduledAt: input.scheduledAt ?? null,
+            venueId: input.venueId ?? null,
+            visibility: input.visibility,
+            isManuallyEdited: true,
+            participants: {
+              create: [
+                { organizationId, teamId: input.homeTeamId, side: 'HOME', displayOrder: 0 },
+                { organizationId, teamId: input.awayTeamId, side: 'AWAY', displayOrder: 1 },
+              ],
+            },
           },
-        },
-        include: { participants: true },
+          include: { participants: true },
+        });
       });
       await this.audit(organizationId, userId, 'match.created', match.id, input);
       return match;
@@ -178,6 +297,8 @@ export class FixtureService {
         matchId,
       );
     const match = await this.database.$transaction(async (tx) => {
+      if (changes.code !== undefined)
+        await this.releaseDeletedCodes(tx, tournamentId, [changes.code]);
       const updated = await tx.match.update({
         where: { id: matchId },
         data: {
@@ -255,86 +376,96 @@ export class FixtureService {
               ? knockout(input.teamIds, options)
               : roundRobin(input.teamIds, false, options);
     const runId = randomUUID();
-    await this.database.$transaction(async (tx) => {
-      if (existing.length && input.confirmRegeneration) {
-        const generatedIds = existing
-          .filter((match) => !match.isManuallyEdited)
-          .map((match) => match.id);
-        await tx.matchDependency.deleteMany({
-          where: {
-            organizationId,
-            tournamentId,
-            OR: [{ predecessorId: { in: generatedIds } }, { successorId: { in: generatedIds } }],
-          },
-        });
-        await tx.matchParticipant.deleteMany({ where: { matchId: { in: generatedIds } } });
-        await tx.match.updateMany({
-          where: { id: { in: generatedIds } },
-          data: { deletedAt: new Date() },
-        });
-      }
-      const ids = new Map<string, string>();
-      for (const fixture of fixtures) {
-        const created = await tx.match.create({
-          data: {
-            organizationId,
-            tournamentId,
-            sportId: tournament.sportId,
-            code: fixture.code,
-            roundLabel: fixture.roundLabel,
-            scheduledAt: fixture.scheduledAt ? new Date(fixture.scheduledAt) : null,
-            venueId: fixture.venueId ?? null,
-            generatedRunId: runId,
-            participants: {
-              create: [
-                {
-                  organizationId,
-                  teamId: fixture.homeTeamId ?? null,
-                  slotLabel: fixture.dependencies?.[0] ?? null,
-                  side: 'HOME',
-                  displayOrder: 0,
-                },
-                {
-                  organizationId,
-                  teamId: fixture.awayTeamId ?? null,
-                  slotLabel: fixture.dependencies?.[1] ?? null,
-                  side: 'AWAY',
-                  displayOrder: 1,
-                },
-              ],
+    try {
+      await this.database.$transaction(async (tx) => {
+        await this.releaseDeletedCodes(
+          tx,
+          tournamentId,
+          fixtures.map((fixture) => fixture.code),
+        );
+        if (existing.length && input.confirmRegeneration) {
+          const generated = existing.filter((match) => !match.isManuallyEdited);
+          const generatedIds = generated.map((match) => match.id);
+          await tx.matchDependency.deleteMany({
+            where: {
+              organizationId,
+              tournamentId,
+              OR: [{ predecessorId: { in: generatedIds } }, { successorId: { in: generatedIds } }],
             },
-          },
-        });
-        ids.set(fixture.code, created.id);
-      }
-      for (const fixture of fixtures)
-        for (const dependency of fixture.dependencies ?? []) {
-          const predecessorCode = dependency.split(':')[1];
-          const predecessorId = predecessorCode ? ids.get(predecessorCode) : undefined;
-          const successorId = ids.get(fixture.code);
-          if (predecessorId && successorId)
-            await tx.matchDependency.create({
-              data: {
-                organizationId,
-                tournamentId,
-                predecessorId,
-                successorId,
-                type: 'WINNER',
-                slotLabel: dependency,
-              },
+          });
+          await tx.matchParticipant.deleteMany({ where: { matchId: { in: generatedIds } } });
+          const deletedAt = new Date();
+          for (const match of generated)
+            await tx.match.update({
+              where: { id: match.id },
+              data: { code: this.deletedCode(match.code, match.id), deletedAt },
             });
         }
-      await tx.tournamentSetting.upsert({
-        where: { tournamentId },
-        create: {
-          organizationId,
-          tournamentId,
-          fixtureFormat: input.format,
-          fixtureConfig: { teamIds: input.teamIds },
-        },
-        update: { fixtureFormat: input.format, fixtureConfig: { teamIds: input.teamIds } },
+        const ids = new Map<string, string>();
+        for (const fixture of fixtures) {
+          const created = await tx.match.create({
+            data: {
+              organizationId,
+              tournamentId,
+              sportId: tournament.sportId,
+              code: fixture.code,
+              roundLabel: fixture.roundLabel,
+              scheduledAt: fixture.scheduledAt ? new Date(fixture.scheduledAt) : null,
+              venueId: fixture.venueId ?? null,
+              generatedRunId: runId,
+              participants: {
+                create: [
+                  {
+                    organizationId,
+                    teamId: fixture.homeTeamId ?? null,
+                    slotLabel: fixture.dependencies?.[0] ?? null,
+                    side: 'HOME',
+                    displayOrder: 0,
+                  },
+                  {
+                    organizationId,
+                    teamId: fixture.awayTeamId ?? null,
+                    slotLabel: fixture.dependencies?.[1] ?? null,
+                    side: 'AWAY',
+                    displayOrder: 1,
+                  },
+                ],
+              },
+            },
+          });
+          ids.set(fixture.code, created.id);
+        }
+        for (const fixture of fixtures)
+          for (const dependency of fixture.dependencies ?? []) {
+            const predecessorCode = dependency.split(':')[1];
+            const predecessorId = predecessorCode ? ids.get(predecessorCode) : undefined;
+            const successorId = ids.get(fixture.code);
+            if (predecessorId && successorId)
+              await tx.matchDependency.create({
+                data: {
+                  organizationId,
+                  tournamentId,
+                  predecessorId,
+                  successorId,
+                  type: 'WINNER',
+                  slotLabel: dependency,
+                },
+              });
+          }
+        await tx.tournamentSetting.upsert({
+          where: { tournamentId },
+          create: {
+            organizationId,
+            tournamentId,
+            fixtureFormat: input.format,
+            fixtureConfig: this.fixtureConfig(input),
+          },
+          update: { fixtureFormat: input.format, fixtureConfig: this.fixtureConfig(input) },
+        });
       });
-    });
+    } catch (error) {
+      this.unique(error, 'MATCH_CODE_EXISTS');
+    }
     const saved = await this.database.match.findMany({
       where: { organizationId, tournamentId, generatedRunId: runId },
       include: { participants: true },
@@ -362,6 +493,81 @@ export class FixtureService {
     };
   }
 
+  async reschedule(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    input: RescheduleInput,
+  ) {
+    await this.auth(userId, organizationId, true);
+    await this.tournament(organizationId, tournamentId);
+    const [matches, setting] = await Promise.all([
+      this.database.match.findMany({
+        where: { organizationId, tournamentId, deletedAt: null },
+        orderBy: [{ scheduledAt: 'asc' }, { code: 'asc' }],
+        select: { id: true, status: true },
+      }),
+      this.database.tournamentSetting.findUnique({
+        where: { tournamentId },
+        select: { fixtureConfig: true },
+      }),
+    ]);
+    if (matches.some((match) => ['LIVE', 'PAUSED', 'COMPLETED', 'FINAL'].includes(match.status)))
+      throw new ConflictException({
+        code: 'SCHEDULE_LOCKED',
+        message:
+          'The full schedule cannot be changed after a match has started. Edit upcoming matches individually.',
+      });
+    if (input.venueIds.length) {
+      const validVenues = await this.database.venue.count({
+        where: { organizationId, id: { in: input.venueIds }, deletedAt: null },
+      });
+      if (validVenues !== new Set(input.venueIds).size)
+        throw new BadInput('Every venue in the rotation must belong to the organization.');
+    }
+    const currentConfig = record(setting?.fixtureConfig);
+    await this.database.$transaction(async (tx) => {
+      for (const [index, match] of matches.entries())
+        await tx.match.update({
+          where: { id: match.id },
+          data: {
+            scheduledAt: new Date(input.startAt.getTime() + index * input.intervalMinutes * 60_000),
+            venueId: input.venueIds.length
+              ? (input.venueIds[index % input.venueIds.length] ?? null)
+              : null,
+          },
+        });
+      await tx.tournamentSetting.upsert({
+        where: { tournamentId },
+        create: {
+          organizationId,
+          tournamentId,
+          fixtureConfig: { ...currentConfig, ...this.scheduleConfig(input) },
+        },
+        update: { fixtureConfig: { ...currentConfig, ...this.scheduleConfig(input) } },
+      });
+    });
+    await this.audit(organizationId, userId, 'match.schedule.updated', tournamentId, input);
+    return { updated: matches.length };
+  }
+
+  private scheduleConfig(input: RescheduleInput) {
+    return {
+      startAt: input.startAt.toISOString(),
+      intervalMinutes: input.intervalMinutes,
+      venueIds: input.venueIds,
+    };
+  }
+
+  private fixtureConfig(input: GenerateInput) {
+    return {
+      teamIds: input.teamIds,
+      startAt: input.startAt?.toISOString() ?? null,
+      intervalMinutes: input.intervalMinutes,
+      venueIds: input.venueIds,
+    };
+  }
+
   async assignOfficial(
     userId: string,
     organizationId: string,
@@ -376,9 +582,78 @@ export class FixtureService {
       where: { id: officialId, organizationId, deletedAt: null },
     });
     if (!official) throw this.notFound();
-    return this.database.matchAssignment.create({
-      data: { organizationId, matchId, officialId, type },
+    try {
+      return await this.database.matchAssignment.create({
+        data: { organizationId, matchId, officialId, type },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        (error.meta?.target as string[])?.includes('matchId')
+      ) {
+        throw new ConflictException({
+          code: 'ASSIGNMENT_EXISTS',
+          message: 'This official is already assigned to this match for that role.',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async setOfficial(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    matchId: string,
+    officialId: string | null,
+    type: 'OFFICIAL' | 'SCORER',
+  ) {
+    await this.auth(userId, organizationId, true);
+    await this.requiredMatch(organizationId, tournamentId, matchId);
+    if (officialId) {
+      const official = await this.database.official.findFirst({
+        where: { id: officialId, organizationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!official) throw this.notFound();
+    }
+    const assignment = await this.database.$transaction(async (tx) => {
+      await tx.matchAssignment.updateMany({
+        where: { matchId, type, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      return officialId
+        ? tx.matchAssignment.upsert({
+            where: { matchId_officialId_type: { matchId, officialId, type } },
+            create: { organizationId, matchId, officialId, type },
+            update: { deletedAt: null },
+          })
+        : null;
     });
+    await this.audit(organizationId, userId, 'match.assignment.updated', matchId, {
+      officialId,
+      type,
+    });
+    return assignment;
+  }
+
+  async delete(userId: string, organizationId: string, tournamentId: string, matchId: string) {
+    await this.auth(userId, organizationId, true);
+    const current = await this.requiredMatch(organizationId, tournamentId, matchId);
+    await this.database.$transaction(async (tx) => {
+      await tx.matchAssignment.updateMany({ where: { matchId }, data: { deletedAt: new Date() } });
+      await tx.matchParticipant.updateMany({ where: { matchId }, data: { deletedAt: new Date() } });
+      await tx.matchDependency.deleteMany({
+        where: { OR: [{ predecessorId: matchId }, { successorId: matchId }] },
+      });
+      await tx.match.update({
+        where: { id: matchId },
+        data: { code: this.deletedCode(current.code, current.id), deletedAt: new Date() },
+      });
+    });
+    await this.audit(organizationId, userId, 'match.deleted', matchId, { deletedAt: new Date() });
+    return { deleted: true };
   }
 
   async publicFixtures(slug: string) {
@@ -479,6 +754,25 @@ export class FixtureService {
       throw new ConflictException({ code, message: 'A match with that code already exists.' });
     throw error;
   }
+  private deletedCode(code: string, id: string) {
+    return `${code}~deleted~${id}`;
+  }
+  private async releaseDeletedCodes(
+    tx: Prisma.TransactionClient,
+    tournamentId: string,
+    codes: string[],
+  ) {
+    if (!codes.length) return;
+    const deleted = await tx.match.findMany({
+      where: { tournamentId, code: { in: codes }, deletedAt: { not: null } },
+      select: { id: true, code: true },
+    });
+    for (const match of deleted)
+      await tx.match.update({
+        where: { id: match.id },
+        data: { code: this.deletedCode(match.code, match.id) },
+      });
+  }
   private async audit(
     organizationId: string,
     actorUserId: string,
@@ -504,4 +798,14 @@ class BadInput extends ConflictException {
   constructor(message: string) {
     super({ code: 'FIXTURE_INVALID', message });
   }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function arrayRecords(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value) ? value.map(record) : [];
 }

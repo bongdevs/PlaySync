@@ -320,6 +320,128 @@ export class OrganizationService {
     await this.assertPermissions(userId, organizationId, ['organization.read']);
   }
 
+  async exportData(actorUserId: string, organizationId: string) {
+    await this.requireOwner(actorUserId, organizationId);
+    const [
+      organization,
+      members,
+      tournaments,
+      teams,
+      players,
+      matches,
+      events,
+      snapshots,
+      files,
+      audit,
+    ] = await Promise.all([
+      this.database.organization.findUniqueOrThrow({ where: { id: organizationId } }),
+      this.database.organizationMember.findMany({
+        where: { organizationId },
+        include: {
+          user: { select: { id: true, email: true, displayName: true } },
+          roles: { include: { role: true } },
+        },
+      }),
+      this.database.tournament.findMany({ where: { organizationId } }),
+      this.database.team.findMany({ where: { organizationId } }),
+      this.database.player.findMany({ where: { organizationId } }),
+      this.database.match.findMany({ where: { organizationId } }),
+      this.database.matchEvent.findMany({
+        where: { organizationId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.database.matchSnapshot.findMany({
+        where: { organizationId },
+        orderBy: { sequence: 'asc' },
+      }),
+      this.database.fileAsset.findMany({ where: { organizationId } }),
+      this.database.auditLog.findMany({ where: { organizationId }, orderBy: { createdAt: 'asc' } }),
+    ]);
+    await this.audit(
+      organizationId,
+      actorUserId,
+      'organization.data_exported',
+      'Organization',
+      organizationId,
+    );
+    return this.jsonSafe({
+      format: 'playsync-organization-export-v1',
+      generatedAt: new Date().toISOString(),
+      organization,
+      members,
+      tournaments,
+      teams,
+      players,
+      matches,
+      matchEvents: events,
+      matchSnapshots: snapshots,
+      fileAssets: files,
+      auditLogs: audit,
+    });
+  }
+
+  async requestDeletion(actorUserId: string, organizationId: string) {
+    await this.requireOwner(actorUserId, organizationId);
+    const now = new Date();
+    const scheduledFor = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    await this.database.$transaction([
+      this.database.organization.update({
+        where: { id: organizationId },
+        data: { deletionRequestedAt: now, deletionScheduledFor: scheduledFor },
+      }),
+      this.database.auditLog.create({
+        data: {
+          organizationId,
+          actorUserId,
+          actorType: 'USER',
+          action: 'organization.deletion_requested',
+          entityType: 'Organization',
+          entityId: organizationId,
+          after: { scheduledFor: scheduledFor.toISOString(), recoveryDays: 7 },
+        },
+      }),
+    ]);
+    return { scheduledFor, recoveryDays: 7 };
+  }
+
+  async cancelDeletion(actorUserId: string, organizationId: string) {
+    await this.requireOwner(actorUserId, organizationId);
+    const result = await this.database.organization.updateMany({
+      where: { id: organizationId, deletionScheduledFor: { gt: new Date() }, deletedAt: null },
+      data: { deletionRequestedAt: null, deletionScheduledFor: null },
+    });
+    if (!result.count)
+      throw new ConflictException({
+        code: 'DELETION_NOT_RECOVERABLE',
+        message: 'No recoverable deletion request exists.',
+      });
+    await this.audit(
+      organizationId,
+      actorUserId,
+      'organization.deletion_cancelled',
+      'Organization',
+      organizationId,
+    );
+    return { cancelled: true };
+  }
+
+  private async requireOwner(userId: string, organizationId: string) {
+    const roles = await this.memberRoleCodes(userId, organizationId);
+    if (!roles.includes('OWNER'))
+      throw new ForbiddenException({
+        code: 'OWNER_REQUIRED',
+        message: 'Only an organization owner can perform this action.',
+      });
+  }
+
+  private jsonSafe<T>(value: T): T {
+    return JSON.parse(
+      JSON.stringify(value, (_key, item: unknown) =>
+        typeof item === 'bigint' ? item.toString() : item,
+      ),
+    ) as T;
+  }
+
   private async ensureOwnerInvariant(organizationId: string, memberId: string, nextRole?: string) {
     const roles = await this.memberRoleCodesByMember(memberId, organizationId);
     if (!roles.includes('OWNER') || nextRole === 'OWNER') return;

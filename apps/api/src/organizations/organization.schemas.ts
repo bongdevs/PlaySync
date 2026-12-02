@@ -10,7 +10,7 @@ export const createOrganizationSchema = z.object({
     .min(2)
     .max(80)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  locale: z.enum(['en', 'bn']).default('en'),
+  locale: z.literal('en').default('en'),
   timezone: z.string().trim().min(3).max(64).default('Asia/Dhaka'),
 });
 export const updateOrganizationSchema = createOrganizationSchema

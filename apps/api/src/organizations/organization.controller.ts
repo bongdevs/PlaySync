@@ -67,6 +67,44 @@ export class OrganizationController {
     return this.organizations.listMembers(parseInput(organizationIdSchema, id));
   }
 
+  @Get('organizations/:organizationId/export')
+  @UseGuards(OrganizationPolicyGuard)
+  @RequirePermissions('organization.read')
+  async exportData(
+    @Param('organizationId') rawId: string,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const organizationId = parseInput(organizationIdSchema, rawId);
+    const bundle = await this.organizations.exportData(request.principal.userId, organizationId);
+    response.setHeader(
+      'Content-Disposition',
+      `attachment; filename="playsync-${organizationId}.json"`,
+    );
+    return bundle;
+  }
+
+  @Delete('organizations/:organizationId')
+  @UseGuards(OrganizationPolicyGuard)
+  @RequirePermissions('organization.update')
+  requestDeletion(@Param('organizationId') rawId: string, @Req() request: AuthenticatedRequest) {
+    return this.organizations.requestDeletion(
+      request.principal.userId,
+      parseInput(organizationIdSchema, rawId),
+    );
+  }
+
+  @Post('organizations/:organizationId/deletion/cancel')
+  @HttpCode(200)
+  @UseGuards(OrganizationPolicyGuard)
+  @RequirePermissions('organization.update')
+  cancelDeletion(@Param('organizationId') rawId: string, @Req() request: AuthenticatedRequest) {
+    return this.organizations.cancelDeletion(
+      request.principal.userId,
+      parseInput(organizationIdSchema, rawId),
+    );
+  }
+
   @Post('organizations/:organizationId/invitations')
   @UseGuards(OrganizationPolicyGuard)
   @RequirePermissions('members.manage')

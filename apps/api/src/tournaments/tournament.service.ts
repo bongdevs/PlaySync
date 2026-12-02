@@ -11,6 +11,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { StorageProvider } from '../infrastructure/storage.provider.js';
 import { OrganizationService } from '../organizations/organization.service.js';
+import { OverlayConnectionRegistry } from '../overlays/overlay-connection.registry.js';
+import { EntitlementService } from '../entitlements/entitlement.service.js';
+import { FeatureGuardService } from '../entitlements/feature-guard.service.js';
+import { matchesDeclaredFileType } from '../security/file-signature.js';
 import type {
   CreateTournamentInput,
   TournamentAssignmentInput,
@@ -35,6 +39,9 @@ export class TournamentService {
     private readonly database: DatabaseService,
     private readonly storage: StorageProvider,
     private readonly organizations: OrganizationService,
+    private readonly entitlements: EntitlementService,
+    private readonly featureGuard: FeatureGuardService,
+    private readonly overlayConnections: OverlayConnectionRegistry,
   ) {}
 
   sports() {
@@ -119,6 +126,7 @@ export class TournamentService {
             branding: input.publicSettings,
           },
         });
+        await this.entitlements.grantInitial(tx, organizationId, tournament.id, actorUserId);
         await tx.auditLog.create({
           data: this.auditData(
             organizationId,
@@ -159,6 +167,9 @@ export class TournamentService {
       ]);
     }
     if (input.slug) this.validateSlug(input.slug);
+    if (input.sponsorInfo && input.sponsorInfo.length > 1) {
+      await this.featureGuard.assertFeature(tournamentId, 'sponsor_rotation');
+    }
     this.validateDates({ ...current, ...input });
     await this.validateVenue(organizationId, input.defaultVenueId);
     if (input.sportCode && input.sportCode !== current.sport.code) {
@@ -209,6 +220,55 @@ export class TournamentService {
     } catch (error) {
       this.handleUnique(error);
     }
+  }
+
+  async delete(actorUserId: string, organizationId: string, tournamentId: string) {
+    const tournament = await this.required(organizationId, tournamentId);
+    const activeOverlays = await this.database.overlayAccess.findMany({
+      where: { organizationId, tournamentId, enabled: true },
+      select: { id: true },
+    });
+    const deletedAt = new Date();
+    await this.database.$transaction(async (tx) => {
+      await Promise.all([
+        tx.tournamentAssignment.updateMany({
+          where: { organizationId, tournamentId, deletedAt: null },
+          data: { deletedAt },
+        }),
+        tx.tournamentTeamRegistration.updateMany({
+          where: { organizationId, tournamentId, deletedAt: null },
+          data: { deletedAt },
+        }),
+        tx.teamRoster.updateMany({
+          where: { organizationId, tournamentId, deletedAt: null },
+          data: { deletedAt },
+        }),
+        tx.match.updateMany({
+          where: { organizationId, tournamentId, deletedAt: null },
+          data: { deletedAt },
+        }),
+        tx.overlayAccess.updateMany({
+          where: { organizationId, tournamentId, enabled: true },
+          data: { enabled: false, revokedAt: deletedAt },
+        }),
+      ]);
+      await tx.tournament.update({
+        where: { id: tournamentId },
+        data: { deletedAt, visibility: 'PRIVATE' },
+      });
+      await tx.auditLog.create({
+        data: this.auditData(
+          organizationId,
+          actorUserId,
+          'tournament.deleted',
+          tournamentId,
+          { name: tournament.name, status: tournament.status, visibility: tournament.visibility },
+          { deletedAt, deletionMode: 'SOFT' },
+        ),
+      });
+    });
+    for (const overlay of activeOverlays) this.overlayConnections.revoke(overlay.id);
+    return { deleted: true };
   }
 
   async duplicate(
@@ -364,6 +424,22 @@ export class TournamentService {
         code: 'MEMBER_INVALID',
         message: 'Choose an active member.',
       });
+    const existingAssignment = await this.database.tournamentAssignment.findFirst({
+      where: {
+        tournamentId,
+        organizationMemberId: input.organizationMemberId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!existingAssignment) {
+      const assignedMembers = await this.database.tournamentAssignment.findMany({
+        where: { tournamentId, deletedAt: null },
+        distinct: ['organizationMemberId'],
+        select: { organizationMemberId: true },
+      });
+      await this.featureGuard.assertCapacity(tournamentId, 'max_members', assignedMembers.length);
+    }
     const assignment = await this.database.tournamentAssignment.upsert({
       where: {
         tournamentId_organizationMemberId_type: {
@@ -406,6 +482,7 @@ export class TournamentService {
     kind: AssetKind,
     file: Express.Multer.File | undefined,
   ) {
+    if (kind !== 'rules') await this.featureGuard.assertFeature(tournamentId, 'custom_branding');
     if (!file) throw new BadRequestException({ code: 'FILE_REQUIRED', message: 'Choose a file.' });
     const tournament = await this.required(organizationId, tournamentId);
     if (tournament.status === 'ARCHIVED') {
@@ -432,6 +509,12 @@ export class TournamentService {
       throw new BadRequestException({
         code: 'FILE_TYPE_INVALID',
         message: kind === 'rules' ? 'Rules must be a PDF.' : 'Use a JPG, PNG, or WebP image.',
+      });
+    }
+    if (!matchesDeclaredFileType(file.buffer, file.mimetype)) {
+      throw new BadRequestException({
+        code: 'FILE_CONTENT_INVALID',
+        message: 'The file contents do not match the declared file type.',
       });
     }
     if (file.size > this.config.auth.maxUploadBytes) {

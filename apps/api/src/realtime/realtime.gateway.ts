@@ -11,6 +11,16 @@ import { getApiConfig } from '@playsync/config';
 import { DatabaseService } from '../database/database.service.js';
 import { OverlayConnectionRegistry } from '../overlays/overlay-connection.registry.js';
 import { OverlayService } from '../overlays/overlay.service.js';
+import { FeatureGuardService } from '../entitlements/feature-guard.service.js';
+import { OrganizationService } from '../organizations/organization.service.js';
+import { ACCESS_COOKIE } from '../security/cookie.service.js';
+import { TokenService } from '../security/token.service.js';
+
+type OverlaySocketData = {
+  overlayId?: string;
+  overlaySessionId?: string;
+  overlayToken?: string;
+};
 
 @WebSocketGateway({
   namespace: '/matches',
@@ -25,6 +35,9 @@ export class RealtimeGateway {
     private readonly database: DatabaseService,
     private readonly overlays: OverlayService,
     private readonly overlayConnections: OverlayConnectionRegistry,
+    private readonly entitlements: FeatureGuardService,
+    private readonly tokens: TokenService,
+    private readonly organizations: OrganizationService,
   ) {}
 
   afterInit() {
@@ -34,11 +47,12 @@ export class RealtimeGateway {
     client.emit('realtime.ready', { heartbeatMs: 15_000 });
     this.logger.log(JSON.stringify({ event: 'socket.connected' }));
   }
-  handleDisconnect(client: Socket) {
-    const overlayId = client.data.overlayId as string | undefined;
-    const sessionId = client.data.overlaySessionId as string | undefined;
+  async handleDisconnect(client: Socket) {
+    const data = client.data as OverlaySocketData;
+    const overlayId = data.overlayId;
+    const sessionId = data.overlaySessionId;
     if (overlayId) this.overlayConnections.remove(overlayId, client);
-    if (sessionId) void this.overlays.closeSession(sessionId);
+    if (sessionId) await this.overlays.closeSession(sessionId);
     this.logger.log(
       JSON.stringify({
         event: 'socket.disconnected',
@@ -59,9 +73,10 @@ export class RealtimeGateway {
         body.clientNonce,
         Boolean(body.preview),
       );
-      client.data.overlayId = overlay.id;
-      client.data.overlaySessionId = sessionId;
-      client.data.overlayToken = body.token;
+      const data = client.data as OverlaySocketData;
+      data.overlayId = overlay.id;
+      data.overlaySessionId = sessionId;
+      data.overlayToken = body.token;
       this.overlayConnections.add(overlay.id, client);
       await client.join(`overlay:${overlay.id}`);
       client.emit('overlay.ready', { heartbeatMs: 15_000 });
@@ -73,7 +88,7 @@ export class RealtimeGateway {
 
   @SubscribeMessage('overlay.heartbeat')
   async overlayHeartbeat(@ConnectedSocket() client: Socket) {
-    const token = client.data.overlayToken as string | undefined;
+    const token = (client.data as OverlaySocketData).overlayToken;
     if (!token) return { ok: false, code: 'OVERLAY_NOT_SUBSCRIBED' };
     try {
       await this.overlays.resolveToken(token);
@@ -90,13 +105,64 @@ export class RealtimeGateway {
     @MessageBody() body: { matchId?: string; public?: boolean },
   ) {
     if (!body.matchId) return { ok: false, code: 'MATCH_ID_REQUIRED' };
-    if (!body.public && !client.handshake.auth?.accessToken && !client.handshake.headers.cookie)
-      return { ok: false, code: 'AUTH_REQUIRED' };
     const match = await this.database.match.findFirst({
       where: { id: body.matchId, deletedAt: null },
-      select: { id: true },
+      select: {
+        id: true,
+        organizationId: true,
+        tournamentId: true,
+        visibility: true,
+        tournament: {
+          select: { visibility: true, publishedAt: true, status: true },
+        },
+      },
     });
     if (!match) return { ok: false, code: 'MATCH_NOT_FOUND' };
+    if (body.public) {
+      if (
+        !['PUBLIC', 'UNLISTED'].includes(match.visibility) ||
+        !['PUBLIC', 'UNLISTED'].includes(match.tournament.visibility) ||
+        !match.tournament.publishedAt ||
+        ['DRAFT', 'ARCHIVED', 'SUSPENDED'].includes(match.tournament.status)
+      )
+        return { ok: false, code: 'MATCH_NOT_FOUND' };
+    } else {
+      const rawToken =
+        typeof client.handshake.auth?.accessToken === 'string'
+          ? client.handshake.auth.accessToken
+          : this.cookie(client.handshake.headers.cookie, ACCESS_COOKIE);
+      if (!rawToken) return { ok: false, code: 'AUTH_REQUIRED' };
+      try {
+        const principal = await this.tokens.verifyAccessToken(rawToken);
+        const session = await this.database.userSession.findFirst({
+          where: {
+            id: principal.sessionId,
+            userId: principal.userId,
+            status: 'ACTIVE',
+            expiresAt: { gt: new Date() },
+            user: { status: 'ACTIVE', deletedAt: null },
+          },
+          select: { id: true },
+        });
+        if (!session) return { ok: false, code: 'AUTH_REQUIRED' };
+        await this.organizations.assertPermissions(principal.userId, match.organizationId, [
+          'fixtures.read',
+        ]);
+      } catch {
+        return { ok: false, code: 'AUTH_REQUIRED' };
+      }
+      const room = `match:${match.id}`;
+      const activeScorers = this.server.sockets.adapter.rooms.get(room)?.size ?? 0;
+      try {
+        await this.entitlements.assertCapacity(
+          match.tournamentId,
+          'max_active_scorers',
+          activeScorers,
+        );
+      } catch {
+        return { ok: false, code: 'ACTIVE_SCORER_LIMIT_REACHED' };
+      }
+    }
     await client.join(`match:${match.id}`);
     const snapshot = await this.database.matchSnapshot.findFirst({
       where: { matchId: match.id },
@@ -109,6 +175,15 @@ export class RealtimeGateway {
         : { sequence: 0, state: null },
     );
     return { ok: true, room: `match:${match.id}` };
+  }
+
+  private cookie(header: string | undefined, name: string): string | undefined {
+    return header
+      ?.split(';')
+      .map((part) => part.trim().split('='))
+      .find(([key]) => key === name)
+      ?.slice(1)
+      .join('=');
   }
   private async dispatchOutbox() {
     const events = await this.database.outboxEvent.findMany({

@@ -8,17 +8,28 @@ import { getApiConfig } from '@playsync/config';
 import { Prisma } from '@playsync/database';
 import { project, rebuild } from '@playsync/cricket-engine';
 import {
+  calculateStandings as calculateFootballStandings,
+  project as projectFootball,
+  rebuild as rebuildFootball,
+  type FootballEvent,
+  type FootballSettings,
+} from '@playsync/football-engine';
+import {
   defaultOverlayConfig,
+  mapProjectionToOverlayScore,
   overlayConfigSchema,
   type OverlayConfig,
   type OverlaySnapshot,
+  type OverlayTeam,
 } from '@playsync/overlay-sdk';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service.js';
 import { StorageProvider } from '../infrastructure/storage.provider.js';
 import { OrganizationService } from '../organizations/organization.service.js';
+import { matchesDeclaredFileType } from '../security/file-signature.js';
 import { CryptoService } from '../security/crypto.service.js';
 import { OverlayConnectionRegistry } from './overlay-connection.registry.js';
+import { cricketSettingsFromRules, toCricketEvents } from '../common/cricket-rules.js';
 
 type UpdateInput = {
   enabled?: boolean | undefined;
@@ -40,6 +51,10 @@ type IssuedOverlay = {
 
 @Injectable()
 export class OverlayService {
+  private readonly snapshotCache = new Map<
+    string,
+    { expiresAt: number; value: Promise<OverlaySnapshot> }
+  >();
   private readonly config = getApiConfig();
 
   constructor(
@@ -160,6 +175,7 @@ export class OverlayService {
         rotatedAt: new Date(),
       },
     });
+    await this.closeOverlaySessions(overlay.id);
     this.connections.revoke(overlay.id);
     await this.audit(overlay.id, organizationId, tournamentId, userId, 'overlay.rotated');
     return { ...this.organizerView(overlay), token, baseUrl: this.publicUrl(token) };
@@ -195,7 +211,10 @@ export class OverlayService {
         ...(configuration ? { configuration } : {}),
       },
     });
-    if (input.enabled === false) this.connections.revoke(overlay.id);
+    if (input.enabled === false) {
+      await this.closeOverlaySessions(overlay.id);
+      this.connections.revoke(overlay.id);
+    }
     await this.audit(overlay.id, organizationId, tournamentId, userId, 'overlay.updated');
     return this.organizerView(overlay);
   }
@@ -214,6 +233,12 @@ export class OverlayService {
       throw new BadRequestException({
         code: 'FILE_TYPE_INVALID',
         message: 'Use a JPG, PNG, or WebP image.',
+      });
+    }
+    if (!matchesDeclaredFileType(file.buffer, file.mimetype)) {
+      throw new BadRequestException({
+        code: 'FILE_CONTENT_INVALID',
+        message: 'The file contents do not match the declared image type.',
       });
     }
     if (file.size > this.config.auth.maxUploadBytes) {
@@ -259,7 +284,7 @@ export class OverlayService {
         userId,
         'overlay.sponsor_uploaded',
       );
-      return { fileAssetId: asset.id, url: `${this.config.apiUrl}/uploads/${asset.id}` };
+      return { fileAssetId: asset.id };
     } catch (error) {
       await this.storage.delete(key);
       throw error;
@@ -284,6 +309,20 @@ export class OverlayService {
 
   async snapshot(token: string): Promise<OverlaySnapshot> {
     const overlay = await this.resolveToken(token);
+    const cached = this.snapshotCache.get(overlay.id);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    const value = this.buildSnapshot(token, overlay).catch((error: unknown) => {
+      this.snapshotCache.delete(overlay.id);
+      throw error;
+    });
+    this.snapshotCache.set(overlay.id, { expiresAt: Date.now() + 250, value });
+    return value;
+  }
+
+  private async buildSnapshot(
+    token: string,
+    overlay: Awaited<ReturnType<OverlayService['resolveToken']>>,
+  ): Promise<OverlaySnapshot> {
     const match = await this.database.match.findFirst({
       where: { id: overlay.matchId, deletedAt: null },
       select: {
@@ -292,8 +331,9 @@ export class OverlayService {
         name: true,
         roundLabel: true,
         status: true,
+        sport: { select: { code: true } },
         tournament: {
-          select: { name: true, sponsorInfo: true },
+          select: { name: true, sponsorInfo: true, setting: { select: { rules: true } } },
         },
         participants: {
           where: { deletedAt: null },
@@ -326,19 +366,16 @@ export class OverlayService {
       },
     });
     if (!match) throw this.denied();
-    const [events, latest, tournamentMatches] = await Promise.all([
-      this.database.matchEvent.findMany({
-        where: { matchId: match.id },
-        orderBy: { sequence: 'asc' },
-      }),
+    const [latest, tournamentMatches] = await Promise.all([
       this.database.matchSnapshot.findFirst({
         where: { matchId: match.id },
         orderBy: { sequence: 'desc' },
-        select: { sequence: true },
+        select: { sequence: true, state: true },
       }),
       this.database.match.findMany({
         where: { tournamentId: overlay.tournamentId, deletedAt: null },
         select: {
+          id: true,
           participants: {
             where: { deletedAt: null, teamId: { not: null } },
             orderBy: { displayOrder: 'asc' },
@@ -348,33 +385,57 @@ export class OverlayService {
         },
       }),
     ]);
-    const state = project(
-      rebuild(
-        events.map((event) => ({
-          sequence: event.sequence,
-          id: event.id,
-          commandId: event.commandId,
-          type: event.eventType as never,
-          version: event.eventVersion,
-          payload: event.payload as Record<string, unknown>,
-          occurredAt: event.occurredAt.toISOString(),
-        })),
-        { overs: 20 },
-      ),
-    );
+    const footballRules = (() => {
+      const rules = match.tournament.setting?.rules;
+      if (!rules || typeof rules !== 'object') return {};
+      const value = (rules as Record<string, unknown>).football;
+      return value && typeof value === 'object' ? (value as FootballSettings) : {};
+    })();
+    const footballEvents = (source: (typeof tournamentMatches)[number]['events']) =>
+      source.map(
+        (event) =>
+          ({
+            sequence: event.sequence,
+            id: event.id,
+            commandId: event.commandId,
+            type: event.eventType,
+            version: event.eventVersion,
+            payload: event.payload as Record<string, unknown>,
+            occurredAt: event.occurredAt.toISOString(),
+          }) as FootballEvent,
+      );
+    const footballState =
+      match.sport.code === 'football'
+        ? ((latest?.state as ReturnType<typeof projectFootball> | undefined) ??
+          projectFootball(rebuildFootball([], footballRules)))
+        : null;
+    const cricketRules = cricketSettingsFromRules(match.tournament.setting?.rules);
+    const cricketState =
+      match.sport.code === 'football'
+        ? null
+        : project(
+            rebuild(
+              toCricketEvents(
+                tournamentMatches.find((fixture) => fixture.id === match.id)?.events ?? [],
+              ),
+              cricketRules,
+            ),
+          );
     const configuration = overlayConfigSchema.parse({
       ...defaultOverlayConfig,
       ...(overlay.configuration as object),
     });
-    const teams = match.participants.slice(0, 2).map((participant, index) => {
+    const teams = match.participants.slice(0, 2).map((participant, index): OverlayTeam => {
       const team = participant.team;
       return {
         id: team?.id ?? null,
         name: team?.name ?? participant.slotLabel ?? `Team ${index + 1}`,
         shortName: team?.shortName ?? team?.name ?? participant.slotLabel ?? `T${index + 1}`,
         color: index === 0 ? configuration.homeColor : configuration.awayColor,
-        logoUrl: team?.logoFileId ? `${this.config.apiUrl}/uploads/${team.logoFileId}` : null,
-        side: (index === 0 ? 'HOME' : 'AWAY') as 'HOME' | 'AWAY',
+        logoUrl: team?.logoFileId
+          ? `${this.config.apiUrl}/overlays/${token}/assets/${team.logoFileId}`
+          : null,
+        side: index === 0 ? 'HOME' : 'AWAY',
         players:
           team?.rosters.map((roster) => ({
             id: roster.player.id,
@@ -396,11 +457,14 @@ export class OverlayService {
         lost: number;
         tied: number;
         points: number;
+        goalsFor?: number;
+        goalsAgainst?: number;
+        goalDifference?: number;
       }
     >();
-    for (const fixture of tournamentMatches) {
-      for (const participant of fixture.participants) {
-        if (participant.teamId && participant.team) {
+    for (const fixture of tournamentMatches)
+      for (const participant of fixture.participants)
+        if (participant.teamId && participant.team)
           standings.set(
             participant.teamId,
             standings.get(participant.teamId) ?? {
@@ -413,45 +477,78 @@ export class OverlayService {
               points: 0,
             },
           );
+    if (match.sport.code === 'football') {
+      const projections = tournamentMatches.flatMap((fixture, index) => {
+        const homeTeamId = fixture.participants[0]?.teamId;
+        const awayTeamId = fixture.participants[1]?.teamId;
+        if (!homeTeamId || !awayTeamId) return [];
+        return [
+          {
+            matchId: `overlay-${index}`,
+            homeTeamId,
+            awayTeamId,
+            state: rebuildFootball(footballEvents(fixture.events), footballRules),
+          },
+        ];
+      });
+      for (const row of calculateFootballStandings(projections, footballRules)) {
+        const value = standings.get(row.teamId);
+        if (!value) continue;
+        Object.assign(value, {
+          played: row.played,
+          won: row.won,
+          lost: row.lost,
+          tied: row.drawn,
+          points: row.points,
+          goalsFor: row.goalsFor,
+          goalsAgainst: row.goalsAgainst,
+          goalDifference: row.goalDifference,
+        });
+      }
+    } else
+      for (const fixture of tournamentMatches) {
+        for (const participant of fixture.participants) {
+          if (participant.teamId && participant.team) {
+            standings.set(
+              participant.teamId,
+              standings.get(participant.teamId) ?? {
+                teamId: participant.teamId,
+                name: participant.team.name,
+                played: 0,
+                won: 0,
+                lost: 0,
+                tied: 0,
+                points: 0,
+              },
+            );
+          }
+        }
+        if (fixture.participants.length < 2 || !fixture.events.length) continue;
+        const fixtureState = rebuild(toCricketEvents(fixture.events), cricketRules);
+        if (!fixtureState.result) continue;
+        const home = fixture.participants[0]?.teamId;
+        const away = fixture.participants[1]?.teamId;
+        if (!home || !away) continue;
+        const homeRow = standings.get(home);
+        const awayRow = standings.get(away);
+        if (!homeRow || !awayRow) continue;
+        homeRow.played += 1;
+        awayRow.played += 1;
+        if (fixtureState.result.tie || fixtureState.result.noResult) {
+          homeRow.tied += 1;
+          awayRow.tied += 1;
+          homeRow.points += 1;
+          awayRow.points += 1;
+        } else if (fixtureState.result.winner === 'A') {
+          homeRow.won += 1;
+          awayRow.lost += 1;
+          homeRow.points += 2;
+        } else if (fixtureState.result.winner === 'B') {
+          awayRow.won += 1;
+          homeRow.lost += 1;
+          awayRow.points += 2;
         }
       }
-      if (fixture.participants.length < 2 || !fixture.events.length) continue;
-      const fixtureState = rebuild(
-        fixture.events.map((event) => ({
-          sequence: event.sequence,
-          id: event.id,
-          commandId: event.commandId,
-          type: event.eventType as never,
-          version: event.eventVersion,
-          payload: event.payload as Record<string, unknown>,
-          occurredAt: event.occurredAt.toISOString(),
-        })),
-        { overs: 20 },
-      );
-      if (!fixtureState.result) continue;
-      const home = fixture.participants[0]?.teamId;
-      const away = fixture.participants[1]?.teamId;
-      if (!home || !away) continue;
-      const homeRow = standings.get(home);
-      const awayRow = standings.get(away);
-      if (!homeRow || !awayRow) continue;
-      homeRow.played += 1;
-      awayRow.played += 1;
-      if (fixtureState.result.tie || fixtureState.result.noResult) {
-        homeRow.tied += 1;
-        awayRow.tied += 1;
-        homeRow.points += 1;
-        awayRow.points += 1;
-      } else if (fixtureState.result.winner === 'A') {
-        homeRow.won += 1;
-        awayRow.lost += 1;
-        homeRow.points += 2;
-      } else if (fixtureState.result.winner === 'B') {
-        awayRow.won += 1;
-        homeRow.lost += 1;
-        awayRow.points += 2;
-      }
-    }
     const sponsors = Array.isArray(match.tournament.sponsorInfo)
       ? (match.tournament.sponsorInfo as Array<{ name?: string }>)
       : [];
@@ -459,6 +556,24 @@ export class OverlayService {
       where: { id: overlay.id },
       data: { lastUsedAt: new Date() },
     });
+    const overlayScore = footballState
+      ? mapProjectionToOverlayScore('football', footballState)
+      : mapProjectionToOverlayScore('cricket', cricketState!);
+    const sponsorList = sponsors
+      .filter((sponsor): sponsor is { name: string } => Boolean(sponsor.name))
+      .map((sponsor, index) => ({
+        name: sponsor.name,
+        logoUrl:
+          index === 0 && configuration.sponsorFileId
+            ? `${this.config.apiUrl}/overlays/${token}/assets/${configuration.sponsorFileId}`
+            : null,
+      }));
+    if (!sponsorList.length && configuration.sponsorFileId) {
+      sponsorList.push({
+        name: 'Sponsor',
+        logoUrl: `${this.config.apiUrl}/overlays/${token}/assets/${configuration.sponsorFileId}`,
+      });
+    }
     return {
       overlayId: overlay.id,
       sequence: latest?.sequence ?? 0,
@@ -477,20 +592,9 @@ export class OverlayService {
         (left, right) =>
           right.points - left.points || right.won - left.won || left.name.localeCompare(right.name),
       ),
-      score: state,
-      sponsor: sponsors[0]?.name
-        ? {
-            name: sponsors[0].name,
-            logoUrl: configuration.sponsorFileId
-              ? `${this.config.apiUrl}/uploads/${configuration.sponsorFileId}`
-              : null,
-          }
-        : configuration.sponsorFileId
-          ? {
-              name: 'Sponsor',
-              logoUrl: `${this.config.apiUrl}/uploads/${configuration.sponsorFileId}`,
-            }
-          : null,
+      score: overlayScore,
+      sponsor: sponsorList[0] ?? null,
+      sponsors: sponsorList,
       generatedAt: new Date().toISOString(),
     };
   }
@@ -503,10 +607,42 @@ export class OverlayService {
     return { overlay, sessionId: session.id };
   }
 
+  async asset(token: string, assetId: string) {
+    const overlay = await this.resolveToken(token);
+    const configuration = overlayConfigSchema.parse({
+      ...defaultOverlayConfig,
+      ...(overlay.configuration as object),
+    });
+    const participants = await this.database.matchParticipant.findMany({
+      where: { matchId: overlay.matchId, deletedAt: null },
+      select: { team: { select: { logoFileId: true } } },
+    });
+    const allowedIds = new Set([
+      ...(configuration.sponsorFileId ? [configuration.sponsorFileId] : []),
+      ...participants.flatMap((participant) =>
+        participant.team?.logoFileId ? [participant.team.logoFileId] : [],
+      ),
+    ]);
+    if (!allowedIds.has(assetId)) throw this.denied();
+    const asset = await this.database.fileAsset.findFirst({
+      where: { id: assetId, organizationId: overlay.organizationId, deletedAt: null },
+    });
+    if (!asset) throw this.denied();
+    return { asset, data: await this.storage.get(asset.storageKey) };
+  }
+
   closeSession(sessionId: string) {
     return this.database.overlaySession.updateMany({
       where: { id: sessionId, disconnectedAt: null },
       data: { lastSeenAt: new Date(), disconnectedAt: new Date() },
+    });
+  }
+
+  private closeOverlaySessions(overlayId: string) {
+    const now = new Date();
+    return this.database.overlaySession.updateMany({
+      where: { overlayId, disconnectedAt: null },
+      data: { lastSeenAt: now, disconnectedAt: now },
     });
   }
 

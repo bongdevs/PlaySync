@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthenticatedRequest } from '../common/request.js';
 import { parseInput } from '../common/validation.js';
@@ -6,7 +17,13 @@ import { OrganizationPolicyGuard } from '../organizations/organization-policy.gu
 import { RequirePermissions } from '../organizations/permissions.decorator.js';
 import { AccessGuard } from '../security/access.guard.js';
 import { FixtureService } from './fixture.service.js';
-import { generateSchema, listSchema, matchSchema, updateSchema } from './fixture.schemas.js';
+import {
+  generateSchema,
+  listSchema,
+  matchSchema,
+  rescheduleSchema,
+  updateSchema,
+} from './fixture.schemas.js';
 
 const id = z.uuid();
 
@@ -66,6 +83,22 @@ export class FixtureController {
     );
   }
 
+  @Patch('schedule')
+  @RequirePermissions('fixtures.manage')
+  reschedule(
+    @Param('organizationId') organizationId: string,
+    @Param('tournamentId') tournamentId: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.fixtures.reschedule(
+      request.principal.userId,
+      parseInput(id, organizationId),
+      parseInput(id, tournamentId),
+      parseInput(rescheduleSchema, body),
+    );
+  }
+
   @Patch(':matchId')
   @RequirePermissions('fixtures.manage')
   update(
@@ -81,6 +114,22 @@ export class FixtureController {
       parseInput(id, tournamentId),
       parseInput(id, matchId),
       parseInput(updateSchema, body),
+    );
+  }
+
+  @Delete(':matchId')
+  @RequirePermissions('fixtures.manage')
+  delete(
+    @Param('organizationId') organizationId: string,
+    @Param('tournamentId') tournamentId: string,
+    @Param('matchId') matchId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.fixtures.delete(
+      request.principal.userId,
+      parseInput(id, organizationId),
+      parseInput(id, tournamentId),
+      parseInput(id, matchId),
     );
   }
 
@@ -102,6 +151,28 @@ export class FixtureController {
       parseInput(id, matchId),
       parseInput(id, officialId),
       type,
+    );
+  }
+
+  @Patch(':matchId/assignment')
+  @RequirePermissions('fixtures.manage')
+  setAssignment(
+    @Param('organizationId') organizationId: string,
+    @Param('tournamentId') tournamentId: string,
+    @Param('matchId') matchId: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const input = z
+      .object({ officialId: id.nullable(), type: z.enum(['OFFICIAL', 'SCORER']) })
+      .parse(body);
+    return this.fixtures.setOfficial(
+      request.principal.userId,
+      parseInput(id, organizationId),
+      parseInput(id, tournamentId),
+      parseInput(id, matchId),
+      input.officialId,
+      input.type,
     );
   }
 }

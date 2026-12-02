@@ -261,10 +261,19 @@ export class AuthService {
         displayName: true,
         locale: true,
         emailVerifiedAt: true,
+        isPlatformAdmin: true,
         memberships: {
           where: { status: 'ACTIVE', deletedAt: null, organization: { deletedAt: null } },
           select: {
-            organization: { select: { id: true, name: true, slug: true } },
+            organization: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                deletionRequestedAt: true,
+                deletionScheduledFor: true,
+              },
+            },
             roles: { select: { role: { select: { code: true } } } },
           },
         },

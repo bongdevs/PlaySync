@@ -40,7 +40,7 @@ export const tournamentFieldsSchema = z.object({
   registrationOpensAt: optionalDate,
   registrationClosesAt: optionalDate,
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).default('PRIVATE'),
-  locale: z.enum(['en', 'bn']).default('en'),
+  locale: z.literal('en').default('en'),
   publicContactEmail: optionalEmail,
   publicContactPhone: optionalText(40),
   publicWebsiteUrl: optionalUrl,
