@@ -49,6 +49,8 @@ export function TournamentDetailClient({
   const [sports, setSports] = useState<Sport[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [venues, setVenues] = useState<VenueOption[]>([]);
+  const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([]);
+  const [assignmentType, setAssignmentType] = useState('MANAGER');
   const [sponsors, setSponsors] = useState<Sponsor[]>([{ name: '', websiteUrl: '' }]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,7 +63,7 @@ export function TournamentDetailClient({
         apiRequest<Sport[]>(apiUrl, '/sports'),
       ]);
       if (!me.activeOrganizationId) throw new Error('Choose an organization first.');
-      const [item, memberData, venueData] = await Promise.all([
+      const [item, memberData, venueData, teamPage] = await Promise.all([
         apiRequest<Tournament>(
           apiUrl,
           `/organizations/${me.activeOrganizationId}/tournaments/${tournamentId}`,
@@ -71,6 +73,10 @@ export function TournamentDetailClient({
           apiUrl,
           `/organizations/${me.activeOrganizationId}/tournaments/options/venues`,
         ),
+        apiRequest<{ items: Array<{ id: string; name: string }> }>(
+          apiUrl,
+          `/organizations/${me.activeOrganizationId}/teams?pageSize=100`,
+        ).catch(() => ({ items: [] })),
       ]);
       setUser(me);
       setSports(sportData);
@@ -78,6 +84,7 @@ export function TournamentDetailClient({
       setSponsors(item.sponsorInfo.length ? item.sponsorInfo : [{ name: '', websiteUrl: '' }]);
       setMembers(memberData);
       setVenues(venueData);
+      setTeams(teamPage.items);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Tournament could not be loaded.');
     }
@@ -524,7 +531,8 @@ export function TournamentDetailClient({
                     method: 'POST',
                     body: JSON.stringify({
                       organizationMemberId: form.get('organizationMemberId'),
-                      type: form.get('type'),
+                      type: assignmentType,
+                      teamId: assignmentType === 'TEAM_MANAGER' ? form.get('teamId') : null,
                     }),
                   },
                 ),
@@ -540,7 +548,26 @@ export function TournamentDetailClient({
               label: `${memberUser.displayName} (${memberUser.email})`,
             }))}
           />
-          <Select name="type" label="Assignment" options={assignmentTypes} />
+          <Select
+            name="type"
+            label="Assignment"
+            options={assignmentTypes}
+            value={assignmentType}
+            onChange={(event) => setAssignmentType(event.target.value)}
+          />
+          {assignmentType === 'TEAM_MANAGER' ? (
+            <Select
+              name="teamId"
+              label="Team"
+              hint="Team managers can edit only this team's roster and contact details."
+              required
+              options={[
+                { value: '', label: teams.length ? 'Choose a team' : 'Create a team first' },
+                ...teams.map((team) => ({ value: team.id, label: team.name })),
+              ]}
+              defaultValue=""
+            />
+          ) : null}
           <Button type="submit" loading={busy} disabled={!members.length}>
             Assign
           </Button>
@@ -552,7 +579,10 @@ export function TournamentDetailClient({
                 <strong>{assignment.member.user.displayName}</strong>
                 <small>{assignment.member.user.email}</small>
               </div>
-              <Badge>{assignment.type.replaceAll('_', ' ')}</Badge>
+              <Badge>
+                {assignment.type.replaceAll('_', ' ')}
+                {assignment.team ? ` · ${assignment.team.name}` : ''}
+              </Badge>
               <Button
                 size="sm"
                 variant="danger"

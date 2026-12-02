@@ -83,6 +83,7 @@ export class TournamentService {
           select: {
             id: true,
             type: true,
+            team: { select: { id: true, name: true } },
             member: {
               select: {
                 id: true,
@@ -424,6 +425,17 @@ export class TournamentService {
         code: 'MEMBER_INVALID',
         message: 'Choose an active member.',
       });
+    if (input.teamId) {
+      const team = await this.database.team.findFirst({
+        where: { id: input.teamId, organizationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!team)
+        throw new BadRequestException({
+          code: 'TEAM_INVALID',
+          message: 'Choose a team from this organization.',
+        });
+    }
     const existingAssignment = await this.database.tournamentAssignment.findFirst({
       where: {
         tournamentId,
@@ -448,8 +460,8 @@ export class TournamentService {
           type: input.type,
         },
       },
-      create: { organizationId, tournamentId, ...input },
-      update: { deletedAt: null },
+      create: { organizationId, tournamentId, ...input, teamId: input.teamId ?? null },
+      update: { deletedAt: null, teamId: input.teamId ?? null },
     });
     await this.audit(organizationId, actorUserId, 'tournament.assignment_added', tournamentId, {
       assignmentId: assignment.id,

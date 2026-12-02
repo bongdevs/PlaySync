@@ -565,6 +565,8 @@ model TournamentAssignment {
   tournamentId         String                   @db.Uuid
   organizationMemberId String                   @db.Uuid
   type                 TournamentAssignmentType
+  /// The team a TEAM_MANAGER assignment manages; null for every other assignment type.
+  teamId               String?                  @db.Uuid
   createdAt            DateTime                 @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime                 @updatedAt @db.Timestamptz(3)
   deletedAt            DateTime?                @db.Timestamptz(3)
@@ -572,10 +574,12 @@ model TournamentAssignment {
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   tournament   Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
   member       OrganizationMember @relation(fields: [organizationMemberId], references: [id], onDelete: Restrict)
+  team         Team?              @relation(fields: [teamId], references: [id], onDelete: Restrict)
 
   @@unique([tournamentId, organizationMemberId, type])
   @@index([organizationId, tournamentId, deletedAt])
   @@index([organizationId, organizationMemberId, deletedAt])
+  @@index([teamId])
 }
 
 model TournamentSetting {
@@ -648,6 +652,7 @@ model Team {
   organization               Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   logoFile                   FileAsset?                   @relation("TeamLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
   rosters                    TeamRoster[]
+  managerAssignments         TournamentAssignment[]
   registrations              TournamentTeamRegistration[]
   participants               MatchParticipant[]
   cricketStandings           CricketTeamStanding[]

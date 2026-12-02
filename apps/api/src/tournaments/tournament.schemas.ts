@@ -73,10 +73,16 @@ export const transitionTournamentSchema = z.object({
     'SUSPENDED',
   ]),
 });
-export const tournamentAssignmentSchema = z.object({
-  organizationMemberId: z.uuid(),
-  type: z.enum(['MANAGER', 'SCORER', 'STREAM_OPERATOR', 'TEAM_MANAGER', 'VIEWER']),
-});
+export const tournamentAssignmentSchema = z
+  .object({
+    organizationMemberId: z.uuid(),
+    type: z.enum(['MANAGER', 'SCORER', 'STREAM_OPERATOR', 'TEAM_MANAGER', 'VIEWER']),
+    teamId: z.uuid().optional().nullable(),
+  })
+  .refine((input) => (input.type === 'TEAM_MANAGER') === Boolean(input.teamId), {
+    message: 'Team manager assignments need a team; other assignments must not have one.',
+    path: ['teamId'],
+  });
 export const tournamentListQuerySchema = z.object({
   status: transitionTournamentSchema.shape.status.optional(),
 });

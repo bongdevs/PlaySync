@@ -44,6 +44,10 @@ const permissions = [
   ['fixtures.read', 'View tournament fixtures and calendars.'],
   ['fixtures.manage', 'Create and edit tournament matches and assignments.'],
   ['fixtures.generate', 'Generate and regenerate tournament fixtures.'],
+  [
+    'rosters.manage_assigned',
+    'Maintain the roster and profile of teams the member is assigned to manage.',
+  ],
   ['matches.score', 'Score matches; members without fixtures.manage need a scorer assignment.'],
   ['overlays.manage', 'Issue, rotate, disable, and configure read-only broadcast overlays.'],
   ['statistics.read', 'View private cricket standings and statistics.'],
@@ -97,7 +101,17 @@ const roles = [
     'Stream operator',
     ['organization.read', 'tournaments.read', 'fixtures.read', 'overlays.manage'],
   ],
-  ['TEAM_MANAGER', 'Team manager', ['organization.read', 'tournaments.read', 'statistics.read']],
+  [
+    'TEAM_MANAGER',
+    'Team manager',
+    [
+      'organization.read',
+      'tournaments.read',
+      'participants.read',
+      'rosters.manage_assigned',
+      'statistics.read',
+    ],
+  ],
   ['VIEWER', 'Viewer', ['organization.read', 'tournaments.read', 'statistics.read']],
 ] as const;
 

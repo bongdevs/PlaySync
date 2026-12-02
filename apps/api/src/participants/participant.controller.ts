@@ -83,7 +83,8 @@ export class ParticipantController {
     );
   }
   @Patch('teams/:teamId')
-  @RequirePermissions('participants.manage')
+  // Organizers or assigned team managers; the service enforces team scope.
+  @RequirePermissions('participants.read')
   updateTeam(
     @Param('organizationId') organizationId: string,
     @Param('teamId') teamId: string,
@@ -142,7 +143,8 @@ export class ParticipantController {
     );
   }
   @Post('players')
-  @RequirePermissions('participants.manage')
+  // Organizers or assigned team managers; the service enforces team scope.
+  @RequirePermissions('participants.read')
   createPlayer(
     @Param('organizationId') organizationId: string,
     @Body() body: unknown,
@@ -313,7 +315,8 @@ export class ParticipantController {
     );
   }
   @Post('tournaments/:tournamentId/roster')
-  @RequirePermissions('participants.manage')
+  // Organizers or assigned team managers; the service enforces team scope.
+  @RequirePermissions('participants.read')
   upsertRoster(
     @Param('organizationId') organizationId: string,
     @Param('tournamentId') tournamentId: string,
@@ -328,7 +331,8 @@ export class ParticipantController {
     );
   }
   @Delete('tournaments/:tournamentId/roster/:rosterId')
-  @RequirePermissions('participants.manage')
+  // Organizers or assigned team managers; the service enforces team scope.
+  @RequirePermissions('participants.read')
   removeRoster(
     @Param('organizationId') organizationId: string,
     @Param('tournamentId') tournamentId: string,

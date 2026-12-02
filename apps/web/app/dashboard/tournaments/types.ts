@@ -42,6 +42,7 @@ export type Tournament = {
 export type Assignment = {
   id: string;
   type: string;
+  team?: { id: string; name: string } | null;
   member: {
     id: string;
     user: { id: string; displayName: string; email: string };

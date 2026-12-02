@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -41,6 +42,54 @@ export class ParticipantService {
     return this.organizations.assertPermissions(userId, organizationId, [
       write ? 'participants.manage' : 'participants.read',
     ]);
+  }
+
+  /** Team fields a team manager may change; everything else stays organizer-only. */
+  private static readonly TEAM_MANAGER_FIELDS = [
+    'shortName',
+    'primaryColor',
+    'secondaryColor',
+    'managerName',
+    'managerEmail',
+    'managerPhone',
+  ] as const;
+
+  /**
+   * Resolves write access to a team's participant data. Members with participants.manage have
+   * full access; members with rosters.manage_assigned are limited to teams they are assigned to
+   * manage (optionally within one tournament). Returns 'full' or 'team'.
+   */
+  private async teamWriteAccess(
+    userId: string,
+    organizationId: string,
+    teamId: string | null,
+    tournamentId?: string,
+  ): Promise<'full' | 'team'> {
+    const membership = await this.organizations.assertPermissions(userId, organizationId, []);
+    const granted = new Set(
+      membership.roles.flatMap(({ role }) =>
+        role.permissions.map(({ permission }) => permission.code),
+      ),
+    );
+    if (granted.has('participants.manage')) return 'full';
+    if (granted.has('rosters.manage_assigned')) {
+      const assigned = await this.database.tournamentAssignment.count({
+        where: {
+          organizationId,
+          organizationMemberId: membership.id,
+          type: 'TEAM_MANAGER',
+          deletedAt: null,
+          ...(teamId ? { teamId } : { teamId: { not: null } }),
+          ...(tournamentId ? { tournamentId } : {}),
+          tournament: { deletedAt: null, status: { notIn: ['ARCHIVED', 'COMPLETED'] } },
+        },
+      });
+      if (assigned) return 'team';
+    }
+    throw new ForbiddenException({
+      code: 'PERMISSION_DENIED',
+      message: 'You do not have permission to perform this action.',
+    });
   }
 
   private async page<T>(
@@ -115,8 +164,18 @@ export class ParticipantService {
   }
 
   async updateTeam(userId: string, organizationId: string, teamId: string, input: unknown) {
-    await this.authorize(userId, organizationId, true);
     await this.requiredTeam(organizationId, teamId);
+    const access = await this.teamWriteAccess(userId, organizationId, teamId);
+    if (access === 'team') {
+      const disallowed = Object.keys(input as object).filter(
+        (key) => !(ParticipantService.TEAM_MANAGER_FIELDS as readonly string[]).includes(key),
+      );
+      if (disallowed.length)
+        throw new ForbiddenException({
+          code: 'TEAM_FIELD_RESTRICTED',
+          message: `Team managers cannot change: ${disallowed.join(', ')}.`,
+        });
+    }
     try {
       const team = await this.database.team.update({
         where: { id: teamId },
@@ -235,7 +294,7 @@ export class ParticipantService {
   }
 
   async createPlayer(userId: string, organizationId: string, input: PlayerInput) {
-    await this.authorize(userId, organizationId, true);
+    await this.teamWriteAccess(userId, organizationId, null);
     try {
       const player = await this.database.player.create({
         data: { ...(input as unknown as Prisma.PlayerUncheckedCreateInput), organizationId },
@@ -370,8 +429,8 @@ export class ParticipantService {
     tournamentId: string,
     input: RosterInput,
   ) {
-    await this.authorize(userId, organizationId, true);
     await this.requiredTournament(organizationId, tournamentId);
+    await this.teamWriteAccess(userId, organizationId, input.teamId, tournamentId);
     const setting = await this.database.tournamentSetting.findUnique({ where: { tournamentId } });
     if (setting?.rosterLockAt && setting.rosterLockAt <= new Date())
       throw new ConflictException({
@@ -423,7 +482,12 @@ export class ParticipantService {
     tournamentId: string,
     rosterId: string,
   ) {
-    await this.authorize(userId, organizationId, true);
+    const entry = await this.database.teamRoster.findFirst({
+      where: { id: rosterId, organizationId, tournamentId, deletedAt: null },
+      select: { teamId: true },
+    });
+    if (!entry) throw this.notFound();
+    await this.teamWriteAccess(userId, organizationId, entry.teamId, tournamentId);
     const setting = await this.database.tournamentSetting.findUnique({ where: { tournamentId } });
     if (setting?.rosterLockAt && setting.rosterLockAt <= new Date())
       throw new ConflictException({
