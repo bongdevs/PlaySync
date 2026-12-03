@@ -260,11 +260,32 @@ export class ParticipantService {
 
   async players(userId: string, organizationId: string, query: Page) {
     await this.authorize(userId, organizationId);
+    const term = query.search?.trim();
+    // A player ID is the player's UUID, or its first characters as shown in the dashboard
+    // (for example "P-bb471dfb"). Prefix matching needs the UUID as text, hence raw SQL.
+    const idPrefix = term?.replace(/^p-?/i, '').toLowerCase();
+    const idMatches =
+      idPrefix && /^[0-9a-f-]{6,36}$/.test(idPrefix)
+        ? (
+            await this.database.$queryRaw<Array<{ id: string }>>`
+              SELECT id::text AS id FROM "Player"
+              WHERE "organizationId" = ${organizationId}::uuid
+                AND "deletedAt" IS NULL
+                AND id::text LIKE ${`${idPrefix}%`}
+              LIMIT 20`
+          ).map((row) => row.id)
+        : [];
     const where = {
       organizationId,
       deletedAt: null,
-      ...(query.search
-        ? { displayName: { contains: query.search, mode: 'insensitive' as const } }
+      ...(term
+        ? {
+            OR: [
+              { displayName: { contains: term, mode: 'insensitive' as const } },
+              { externalRef: { equals: term, mode: 'insensitive' as const } },
+              ...(idMatches.length ? [{ id: { in: idMatches } }] : []),
+            ],
+          }
         : {}),
     };
     return this.page(
@@ -279,6 +300,7 @@ export class ParticipantService {
             id: true,
             displayName: true,
             nameBn: true,
+            externalRef: true,
             nationality: true,
             playingRoles: true,
             battingStyle: true,

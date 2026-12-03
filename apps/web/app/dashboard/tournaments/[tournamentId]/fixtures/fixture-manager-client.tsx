@@ -113,6 +113,10 @@ export function FixtureManagerClient({
   const [editingStatus, setEditingStatus] = useState('DRAFT');
   const [scheduleVenueIds, setScheduleVenueIds] = useState<string[]>([]);
   const [activeFixtureTab, setActiveFixtureTab] = useState<FixtureTab>('matches');
+  // Create-one-match form, controlled so mistakes show while choosing.
+  const [homeTeamId, setHomeTeamId] = useState('');
+  const [awayTeamId, setAwayTeamId] = useState('');
+  const [matchCode, setMatchCode] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -125,7 +129,7 @@ export function FixtureManagerClient({
       const me = await apiRequest<CurrentUser>(apiUrl, '/auth/me');
       if (!me.activeOrganizationId) throw new Error('Choose an organization first.');
       const base = `/organizations/${me.activeOrganizationId}`;
-      const [matchData, teamData, venueData, officialData] = await Promise.all([
+      const [matchData, teamData, venueData, officialData, registrationData] = await Promise.all([
         apiRequest<{ items?: Match[]; scheduleConfig?: ScheduleConfig } | Match[]>(
           apiUrl,
           `${base}/tournaments/${tournamentId}/matches?pageSize=100`,
@@ -133,6 +137,10 @@ export function FixtureManagerClient({
         apiRequest<{ items: Team[] }>(apiUrl, `${base}/teams?pageSize=100`),
         apiRequest<{ items: Venue[] }>(apiUrl, `${base}/venues?pageSize=100`),
         apiRequest<{ items: Official[] }>(apiUrl, `${base}/officials?pageSize=100`),
+        apiRequest<Array<{ status: string; team: { id: string } }>>(
+          apiUrl,
+          `${base}/tournaments/${tournamentId}/registrations`,
+        ).catch(() => null),
       ]);
       setOrganizationId(me.activeOrganizationId);
       // API may return either `{ items: Match[] }` or `Match[]` depending on callsite/version.
@@ -146,7 +154,16 @@ export function FixtureManagerClient({
         setScheduleVenueIds(matchData.scheduleConfig.venueIds);
       }
       setNotice(`Loaded ${items.length} matches.`);
-      setTeams(teamData.items);
+      const registered = registrationData
+        ? new Set(
+            registrationData
+              .filter((entry) => ['PENDING', 'APPROVED'].includes(entry.status))
+              .map((entry) => entry.team.id),
+          )
+        : null;
+      setTeams(
+        registered ? teamData.items.filter((team) => registered.has(team.id)) : teamData.items,
+      );
       setVenues(venueData.items);
       setOfficials(officialData.items);
     } catch (caught) {
@@ -179,6 +196,19 @@ export function FixtureManagerClient({
   }
 
   const matchBase = `/organizations/${organizationId}/tournaments/${tournamentId}/matches`;
+  const usedCodes = new Set(matches.map((match) => match.code.trim().toUpperCase()));
+  let nextNumber = matches.length + 1;
+  while (usedCodes.has(`M${nextNumber}`)) nextNumber += 1;
+  const suggestedCode = `M${nextNumber}`;
+  const codeValue = matchCode || suggestedCode;
+  const codeTaken = usedCodes.has(codeValue.trim().toUpperCase());
+  const home = homeTeamId || teams[0]?.id || '';
+  const away = awayTeamId || teams.find((team) => team.id !== home)?.id || '';
+  const sameTeams = Boolean(home) && home === away;
+  const earlierMeeting = matches.find((match) => {
+    const ids = match.participants.map((participant) => participant.team?.id);
+    return ids.includes(home) && ids.includes(away) && home !== away;
+  });
   if (loading)
     return (
       <ToastProvider>
@@ -303,7 +333,7 @@ export function FixtureManagerClient({
                     apiRequest(apiUrl, matchBase, {
                       method: 'POST',
                       body: JSON.stringify({
-                        code: data.get('code'),
+                        code: codeValue.trim(),
                         name: data.get('name') || null,
                         roundLabel: data.get('roundLabel') || null,
                         homeTeamId: data.get('homeTeamId'),
@@ -314,40 +344,87 @@ export function FixtureManagerClient({
                       }),
                     }),
                   'Match created.',
-                );
+                ).then((created) => {
+                  if (created) setMatchCode('');
+                });
               }}
             >
-              <Input name="code" label="Match code" required />
-              <Input name="name" label="Match name" />
-              <Input name="roundLabel" label="Round label" />
-              <Select
-                name="homeTeamId"
-                label="Home team"
-                options={teams.map(({ id, name }) => ({ value: id, label: name }))}
-              />
-              <Select
-                name="awayTeamId"
-                label="Away team"
-                options={teams.map(({ id, name }) => ({ value: id, label: name }))}
-              />
-              <Select
-                name="venueId"
-                label="Venue"
-                options={[
-                  { value: '', label: 'No venue' },
-                  ...venues.map(({ id, name }) => ({ value: id, label: name })),
-                ]}
-              />
-              <Input name="scheduledAt" label="Scheduled time" type="datetime-local" />
-              <Select
-                name="visibility"
-                label="Visibility"
-                options={['PRIVATE', 'UNLISTED', 'PUBLIC'].map((value) => ({
-                  value,
-                  label: value,
-                }))}
-              />
-              <Button type="submit" loading={busy} disabled={teams.length < 2}>
+              {teams.length < 2 ? (
+                <p className="form-notice form-notice--error">
+                  Add at least two teams to this tournament before creating a match.{' '}
+                  <a href={`/dashboard/tournaments/${tournamentId}/teams`}>Add teams</a>
+                </p>
+              ) : null}
+              <div className="compact-field-row">
+                <Select
+                  name="homeTeamId"
+                  label="Home team"
+                  value={home}
+                  onChange={(event) => setHomeTeamId(event.target.value)}
+                  options={teams.map(({ id, name }) => ({ value: id, label: name }))}
+                />
+                <Select
+                  name="awayTeamId"
+                  label="Away team"
+                  value={away}
+                  onChange={(event) => setAwayTeamId(event.target.value)}
+                  options={teams.map(({ id, name }) => ({ value: id, label: name }))}
+                  error={sameTeams ? 'A team cannot play itself.' : undefined}
+                  hint={
+                    earlierMeeting && !sameTeams
+                      ? `These teams already meet in ${earlierMeeting.code}.`
+                      : undefined
+                  }
+                />
+              </div>
+              <div className="compact-field-row">
+                <Input name="scheduledAt" label="Date and time" type="datetime-local" />
+                <Select
+                  name="venueId"
+                  label="Venue"
+                  options={[
+                    { value: '', label: venues.length ? 'No venue' : 'No venues yet' },
+                    ...venues.map(({ id, name }) => ({ value: id, label: name })),
+                  ]}
+                />
+              </div>
+              <details className="form-more">
+                <summary>More options · code {codeValue}, public</summary>
+                <div className="ps-form-stack">
+                  <div className="compact-field-row">
+                    <Input
+                      name="code"
+                      label="Match code"
+                      value={codeValue}
+                      onChange={(event) => setMatchCode(event.target.value)}
+                      error={codeTaken ? 'Another match already uses this code.' : undefined}
+                      required
+                    />
+                    <Input name="roundLabel" label="Round" placeholder="e.g. Group A, Final" />
+                  </div>
+                  <Input
+                    name="name"
+                    label="Match name"
+                    placeholder="Optional, e.g. Opening match"
+                  />
+                  <Select
+                    name="visibility"
+                    label="Visibility"
+                    defaultValue="PUBLIC"
+                    hint="Public matches appear on the tournament's public pages."
+                    options={[
+                      { value: 'PUBLIC', label: 'Public' },
+                      { value: 'UNLISTED', label: 'Unlisted (link only)' },
+                      { value: 'PRIVATE', label: 'Private' },
+                    ]}
+                  />
+                </div>
+              </details>
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={teams.length < 2 || sameTeams || codeTaken}
+              >
                 Create match
               </Button>
             </form>
@@ -592,8 +669,31 @@ export function FixtureManagerClient({
               </div>
             ) : (
               <EmptyState
-                title="No matches"
-                description="Create one match or generate a fixture format."
+                title="No matches yet"
+                description={
+                  teams.length < 2
+                    ? 'Add at least two teams to this tournament, then schedule the matches.'
+                    : `${teams.length} teams are ready. Generate a full round robin in one step, or add matches one by one.`
+                }
+                action={
+                  teams.length < 2 ? (
+                    <a
+                      className="ps-button ps-button--primary ps-button--md"
+                      href={`/dashboard/tournaments/${tournamentId}/teams`}
+                    >
+                      Add teams
+                    </a>
+                  ) : (
+                    <div className="component-row">
+                      <Button onClick={() => setActiveFixtureTab('generate')}>
+                        Generate fixtures
+                      </Button>
+                      <Button variant="outline" onClick={() => setActiveFixtureTab('create')}>
+                        Create one match
+                      </Button>
+                    </div>
+                  )
+                }
               />
             )}
           </Card>

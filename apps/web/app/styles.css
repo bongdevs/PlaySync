@@ -4564,3 +4564,401 @@ a.pm-card:hover {
 .pp-history small {
   color: #6b7f85;
 }
+
+/* ---- Organizer forms: colour swatches, more options, next-step on dark ---- */
+.color-swatches {
+  display: grid;
+  gap: var(--ps-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-swatches legend {
+  margin-bottom: var(--ps-space-2);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.color-swatches > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.color-swatches button,
+.color-swatches__custom {
+  position: relative;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #d5dfe2;
+  cursor: pointer;
+}
+
+.color-swatches button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #0b1414;
+}
+
+.color-swatches button.is-used::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 85%);
+  font-size: 0.75rem;
+  font-weight: 900;
+  content: '•';
+}
+
+.color-swatches__custom {
+  overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.color-swatches__custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.form-more {
+  padding: var(--ps-space-2) 0;
+  border-top: 1px dashed #e2e8ec;
+}
+
+.form-more summary {
+  color: #0e8f8f;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.form-more[open] summary {
+  margin-bottom: var(--ps-space-3);
+}
+
+.setup-next-action .ps-button--outline {
+  color: #fff;
+  background: transparent;
+  border-color: rgb(255 255 255 / 45%);
+}
+
+.setup-next-action .ps-button--outline:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+/* Squad management (dashboard team page). */
+.squad-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 13rem);
+  gap: var(--ps-space-3);
+  margin-bottom: var(--ps-space-3);
+}
+
+.squad-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+  margin-bottom: var(--ps-space-4);
+}
+
+.squad-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.8rem;
+  color: var(--ps-text);
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.squad-filters button small {
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  color: var(--ps-text-muted);
+  background: var(--ps-surface-subtle);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+.squad-filters button[aria-pressed='true'] {
+  color: white;
+  background: var(--ps-brand-action);
+  border-color: var(--ps-brand-action);
+}
+
+.squad-filters button[aria-pressed='true'] small {
+  color: var(--ps-brand-action);
+  background: white;
+}
+
+.squad-filters button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.squad-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ps-space-4);
+  align-items: center;
+  padding: var(--ps-space-3) var(--ps-space-4);
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.squad-card:hover {
+  border-color: color-mix(in srgb, var(--ps-brand) 45%, var(--ps-border));
+  box-shadow: 0 6px 16px rgb(11 26 26 / 6%);
+}
+
+.squad-card__number {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  color: var(--ps-brand-action);
+  background: color-mix(in srgb, var(--ps-brand) 12%, white);
+  border-radius: 0.8rem;
+  font-size: 0.95rem;
+  font-weight: 900;
+}
+
+.squad-card__identity {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.squad-card__identity strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.squad-card__identity > span {
+  color: var(--ps-text-muted);
+  font-size: 0.8rem;
+}
+
+.squad-card__id {
+  padding: 0.05rem 0.35rem;
+  background: var(--ps-surface-subtle);
+  border-radius: 0.35rem;
+  font-size: 0.72rem;
+  user-select: all;
+}
+
+.squad-card__actions {
+  display: flex;
+  gap: var(--ps-space-2);
+}
+
+.squad-card__remove,
+.team-card-remove {
+  color: var(--ps-danger) !important;
+}
+
+.squad-tag {
+  padding: 0.05rem 0.4rem;
+  color: var(--ps-brand-action);
+  background: color-mix(in srgb, var(--ps-brand) 14%, white);
+  border-radius: 0.35rem;
+  font-size: 0.65rem;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.squad-tag--c {
+  color: white;
+  background: #b7791f;
+}
+
+.squad-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-4);
+  margin: 0;
+  padding: var(--ps-space-3);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.squad-flags legend {
+  padding: 0 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.squad-flags label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.squad-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ps-space-2);
+  padding-top: var(--ps-space-2);
+}
+
+.squad-empty-filter {
+  padding: var(--ps-space-5);
+  color: var(--ps-text-muted);
+  text-align: center;
+  border: 1px dashed var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.squad-empty-filter button {
+  color: var(--ps-brand-action);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.player-results {
+  margin-top: var(--ps-space-3);
+}
+
+.player-results > p {
+  margin: 0;
+  color: var(--ps-text-muted);
+  font-size: 0.85rem;
+}
+
+.player-results ul {
+  display: grid;
+  gap: var(--ps-space-2);
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.player-results li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ps-space-3);
+  align-items: center;
+  padding: var(--ps-space-2) var(--ps-space-3);
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.player-results li > div {
+  display: grid;
+  min-width: 0;
+}
+
+.player-results li small {
+  overflow: hidden;
+  color: var(--ps-text-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-results li em {
+  color: var(--ps-text-muted);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.player-results__avatar {
+  display: grid;
+  width: 2.2rem;
+  height: 2.2rem;
+  place-items: center;
+  color: white;
+  background: var(--ps-brand-action);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+/* Team cards (dashboard teams page). */
+.team-card-squad {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 8rem;
+  text-align: right;
+}
+
+.team-card-squad strong {
+  font-size: 1.35rem;
+}
+
+.team-card-squad span {
+  margin-left: 0.3rem;
+  color: var(--ps-text-muted);
+  font-size: 0.75rem;
+}
+
+.team-card-squad__bar {
+  height: 0.35rem;
+  overflow: hidden;
+  background: var(--ps-surface-subtle);
+  border-radius: 999px;
+}
+
+.team-card-squad__bar span {
+  display: block;
+  height: 100%;
+  margin: 0;
+  background: var(--ps-brand);
+  border-radius: inherit;
+}
+
+.team-management-card p .ps-badge {
+  margin-left: var(--ps-space-2);
+}
+
+@media (max-width: 40rem) {
+  .squad-toolbar {
+    grid-template-columns: 1fr;
+  }
+
+  .squad-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .squad-card__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
+.player-results li {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.player-results li > em,
+.player-results li > .ps-button {
+  grid-column: 2;
+  justify-self: start;
+}

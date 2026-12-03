@@ -27,7 +27,7 @@ type PlayerResponse = {
     stumpings: number;
     runOuts: number;
     playerOfMatchAwards: number;
-    player: { displayName: string };
+    player: { displayName: string; playingRoles?: unknown };
     team: { id: string; name: string; shortName: string | null } | null;
   };
   career: {
@@ -46,6 +46,13 @@ type PlayerResponse = {
     tournament: { name: string; slug: string };
     team: { name: string } | null;
   }>;
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  BATTER: 'Batter',
+  BOWLER: 'Bowler',
+  ALL_ROUNDER: 'All-rounder',
+  WICKETKEEPER: 'Wicketkeeper',
 };
 
 const fixed = (number: string | number | null) =>
@@ -118,8 +125,22 @@ export function PublicPlayerClient({
   const batted = player.innings > 0;
   const bowled = player.wickets > 0 || player.maidens > 0 || Number(player.economy) > 0;
   const dismissals = player.catches + player.stumpings + player.runOuts;
-  const role =
-    batted && bowled ? 'All-rounder' : bowled ? 'Bowler' : batted ? 'Batter' : 'Squad player';
+  // The organizer's squad role wins; otherwise infer it from meaningful contributions only,
+  // so a batter who bowled one wicketless over is not called an all-rounder.
+  const registered = (Array.isArray(player.player.playingRoles) ? player.player.playingRoles : [])
+    .map((value) => (typeof value === 'string' ? ROLE_LABELS[value] : undefined))
+    .filter((value): value is string => Boolean(value));
+  const batsWell = player.runs >= 20 || (player.innings > 0 && player.runs / player.innings >= 15);
+  const bowlsWell = player.wickets > 0;
+  const role = registered.length
+    ? registered.join(' · ')
+    : batsWell && bowlsWell
+      ? 'All-rounder'
+      : bowlsWell
+        ? 'Bowler'
+        : batsWell
+          ? 'Batter'
+          : 'Squad player';
 
   return (
     <PublicTournamentShell
