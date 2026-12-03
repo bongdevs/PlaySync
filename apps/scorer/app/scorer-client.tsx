@@ -622,6 +622,34 @@ function CricketScorerClient({
           {oversOf(innings[0].legalBalls, per)})
         </p>
       ) : null}
+      {current.striker || current.bowler ? (
+        <dl className="cs-board__crease" aria-label="At the crease">
+          {[current.striker, current.nonStriker].map((id, index) =>
+            id ? (
+              <div key={id} className={index === 0 ? 'is-striker' : undefined}>
+                <dt>
+                  {nameOf(id)}
+                  {index === 0 ? <span aria-label="on strike"> ★</span> : null}
+                </dt>
+                <dd>
+                  {current.batters[id]?.runs ?? 0}
+                  <small> ({current.batters[id]?.balls ?? 0})</small>
+                </dd>
+              </div>
+            ) : null,
+          )}
+          {current.bowler ? (
+            <div className="is-bowler">
+              <dt>{nameOf(current.bowler)}</dt>
+              <dd>
+                {current.bowlers[current.bowler]?.wickets ?? 0}-
+                {current.bowlers[current.bowler]?.runs ?? 0}
+                <small> ({oversOf(current.bowlers[current.bowler]?.legalBalls ?? 0, per)})</small>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
     </section>
   ) : null;
 
@@ -1485,7 +1513,7 @@ function CricketScorerClient({
         {setupPanel}
         {nextBatterPanel}
         {bowlerPanel}
-        {inningsLive && !needsOpeners ? overStrip : null}
+        {inningsLive && !needsOpeners && !needsBowler ? overStrip : null}
         {inningsLive && !needsOpeners && !needsBowler && !needsBatter ? pad : null}
       </div>
       <aside className="cs-score-layout__side">{battersCard}</aside>
@@ -1639,6 +1667,23 @@ function CricketScorerClient({
               />
             </>
           ) : null}
+          {wicketKind && !wicketEndsInnings ? (
+            <>
+              <h3>Next batter</h3>
+              <PlayerChips
+                players={incomingBatters.map((entry) => ({
+                  id: entry.player.id,
+                  name: entry.player.displayName,
+                  meta: roleText(entry.player.playingRoles),
+                }))}
+                selected={incoming ? [incoming] : []}
+                labels={['Walking in']}
+                onSelect={(id) => setIncoming((value) => (value === id ? '' : id))}
+              />
+            </>
+          ) : wicketKind ? (
+            <p className="cs-muted">This wicket ends the innings.</p>
+          ) : null}
           {NEEDS_FIELDER.has(wicketKind) && bowlingSide ? (
             <>
               <h3>
@@ -1661,27 +1706,16 @@ function CricketScorerClient({
               />
             </>
           ) : null}
-          {wicketKind && !wicketEndsInnings ? (
-            <>
-              <h3>Next batter</h3>
-              <PlayerChips
-                players={incomingBatters.map((entry) => ({
-                  id: entry.player.id,
-                  name: entry.player.displayName,
-                  meta: roleText(entry.player.playingRoles),
-                }))}
-                selected={incoming ? [incoming] : []}
-                labels={['Walking in']}
-                onSelect={(id) => setIncoming((value) => (value === id ? '' : id))}
-              />
-            </>
-          ) : wicketKind ? (
-            <p className="cs-muted">This wicket ends the innings.</p>
-          ) : null}
         </div>
         <div className="cs-cta">
           <Button variant="danger" disabled={!wicketReady} onClick={() => void recordWicket()}>
-            Record wicket
+            {!wicketKind
+              ? 'Choose how out'
+              : wicketKind === 'RUN_OUT' && !outBatter
+                ? 'Choose who is out'
+                : !wicketEndsInnings && !incoming
+                  ? 'Choose the next batter'
+                  : 'Record wicket'}
           </Button>
           <Button variant="outline" onClick={() => setSheet(null)}>
             Cancel

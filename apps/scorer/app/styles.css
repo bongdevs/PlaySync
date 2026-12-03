@@ -3464,3 +3464,109 @@ body {
   cursor: not-allowed;
   opacity: 0.55;
 }
+
+/* At the crease: batters and bowler inside the scoreboard (phones and tablets). */
+.cs-board__crease {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  background: rgb(255 255 255 / 10%);
+  border-radius: var(--ps-radius-md);
+}
+
+.cs-board__crease > div {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  background: rgb(11 20 20 / 55%);
+}
+
+.cs-board__crease dt {
+  overflow: hidden;
+  color: #a9bbbb;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-board__crease .is-striker dt {
+  color: #ffe1a8;
+}
+
+.cs-board__crease .is-bowler dt::before {
+  content: '● ';
+  color: #6d5dfb;
+}
+
+.cs-board__crease dd {
+  margin: 0.1rem 0 0;
+  font-size: 1rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-board__crease dd small {
+  color: #a9bbbb;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+@media (min-width: 60rem) {
+  /* The batting card sits beside the pad on wide screens. */
+  .cs-board__crease {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Compact header so the pad stays in reach. */
+  .ps-scorer-shell > header {
+    min-height: 0;
+    padding: 0.6rem var(--ps-space-4);
+  }
+
+  .ps-scorer-shell > header h1 {
+    overflow: hidden;
+    font-size: 0.98rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ps-scorer-shell > header > div {
+    min-width: 0;
+  }
+
+  .ps-scorer-shell > main {
+    padding: var(--ps-space-3);
+  }
+
+  .cs-board {
+    padding: var(--ps-space-4);
+  }
+
+  .cs-board__team strong {
+    font-size: 2.6rem;
+  }
+
+  /* Sheets slide up from the bottom, within thumb reach. */
+  .ps-scorer-shell ~ .ps-dialog--alert,
+  .ps-dialog--alert:has(.cs-wicket),
+  .ps-dialog--alert:has(.cs-options) {
+    padding: 0;
+  }
+
+  .ps-dialog--alert:has(.cs-wicket) .ps-dialog__surface,
+  .ps-dialog--alert:has(.cs-options) .ps-dialog__surface {
+    width: 100%;
+    max-height: 88vh;
+    margin: auto 0 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+
+  .cs-wicket {
+    max-height: 58vh;
+  }
+}
