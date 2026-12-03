@@ -17,6 +17,15 @@ import { DatabaseService } from '../database/database.service.js';
 
 type Client = DatabaseService | Prisma.TransactionClient;
 
+/**
+ * Packages are only enforced once paid plans launch. Until BILLING_ENFORCED=true, every
+ * tournament gets every feature with no limits; match starts are still written to the
+ * usage ledger so the history is there when pricing goes live.
+ */
+export function billingEnforced() {
+  return process.env.BILLING_ENFORCED?.trim().toLowerCase() === 'true';
+}
+
 @Injectable()
 export class FeatureGuardService {
   constructor(private readonly database: DatabaseService) {}
@@ -31,7 +40,10 @@ export class FeatureGuardService {
       ...entitlement,
       usedMatches,
       remainingMatches: remainingMatches(state),
-      expired: new Date() >= entitlement.expiresAt || entitlement.status === 'EXPIRED',
+      expired:
+        billingEnforced() &&
+        (new Date() >= entitlement.expiresAt || entitlement.status === 'EXPIRED'),
+      freeMode: !billingEnforced(),
     };
   }
 
@@ -51,6 +63,7 @@ export class FeatureGuardService {
         feature: key,
       });
     const entitlement = await this.summary(tournamentId);
+    if (!billingEnforced()) return entitlement;
     const decision = featureDecision(
       this.state(entitlement, entitlement.usedMatches),
       key,
@@ -72,6 +85,7 @@ export class FeatureGuardService {
     currentCount: number,
   ) {
     const entitlement = await this.summary(tournamentId);
+    if (!billingEnforced()) return entitlement;
     if (entitlement.expired)
       throw new ForbiddenException({
         code: 'ENTITLEMENT_EXPIRED',
@@ -125,7 +139,7 @@ export class FeatureGuardService {
       concurrentLiveMatches,
       Boolean(existing),
     );
-    if (!decision.allowed)
+    if (!decision.allowed && billingEnforced())
       throw new ConflictException({ code: decision.code, message: decision.message });
     if (existing) return existing;
     return tx.entitlementUsageLedger.create({

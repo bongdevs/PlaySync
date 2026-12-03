@@ -260,7 +260,7 @@ export function TournamentOverviewClient({
       description: 'Venues & officials',
       href: href('resources'),
     },
-    { number: '04', title: 'Package', description: 'Limits & usage', href: href('entitlement') },
+    { number: '04', title: 'Package', description: 'Plan & usage', href: href('entitlement') },
     cricket
       ? {
           number: '05',

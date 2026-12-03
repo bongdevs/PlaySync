@@ -31,6 +31,8 @@ type Summary = {
     usedMatches: number;
     remainingMatches: number | null;
     expired: boolean;
+    /** True until paid plans launch: everything is included and nothing is limited. */
+    freeMode?: boolean;
     entitlements: Record<string, boolean | number | null>;
   };
   ledger: Array<{
@@ -86,6 +88,37 @@ export function TournamentEntitlementClient({
       </OrganizerDashboardShell>
     );
   const entitlement = summary.entitlement;
+  if (entitlement.freeMode)
+    return (
+      <OrganizerDashboardShell>
+        <Card
+          title="Free during launch"
+          description="Every PlaySync feature is free while we launch. Paid packages will come later, and we will tell you well before anything changes."
+        >
+          <div className="stat-grid">
+            <div>
+              <small>Plan</small>
+              <strong>Free · all features</strong>
+            </div>
+            <div>
+              <small>Started matches</small>
+              <strong>{entitlement.usedMatches}</strong>
+            </div>
+            <div>
+              <small>Match limit</small>
+              <strong>Unlimited</strong>
+            </div>
+            <div>
+              <small>Live at once</small>
+              <strong>Unlimited</strong>
+            </div>
+          </div>
+          <Badge tone="success">
+            Live scoring, OBS overlays, branding, sponsors and exports are all included
+          </Badge>
+        </Card>
+      </OrganizerDashboardShell>
+    );
   return (
     <OrganizerDashboardShell>
       <Card title="Tournament package" description="Server-enforced usage and validity">
