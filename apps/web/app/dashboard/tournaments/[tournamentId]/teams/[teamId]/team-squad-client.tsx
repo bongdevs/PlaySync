@@ -41,6 +41,7 @@ type Team = {
   secondaryColor: string | null;
   managerName: string | null;
   managerEmail: string | null;
+  logoFileId?: string | null;
 };
 
 type Player = {
@@ -50,7 +51,45 @@ type Player = {
   nationality: string | null;
   playingRoles: string[];
   footballPosition: string | null;
+  profilePhotoFileId?: string | null;
 };
+
+function ImageField({
+  label,
+  hint,
+  done,
+  disabled,
+  onFile,
+}: {
+  label: string;
+  hint: string;
+  done: boolean;
+  disabled: boolean;
+  onFile: (file: File | undefined) => void;
+}) {
+  return (
+    <div className="image-field">
+      <span>
+        <strong>{label}</strong>
+        <small>{done ? 'Uploaded' : hint}</small>
+      </span>
+      <label className={done ? 'sponsor-logo-upload is-done' : 'sponsor-logo-upload'}>
+        {done ? '✓ Replace' : 'Upload'}
+        <input
+          type="file"
+          hidden
+          accept="image/png,image/jpeg,image/webp"
+          disabled={disabled}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            onFile(file);
+          }}
+        />
+      </label>
+    </div>
+  );
+}
 
 type RosterEntry = {
   id: string;
@@ -456,6 +495,30 @@ export function TeamSquadClient({
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The player could not be removed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Team logo and player photos: used on public pages and the live broadcast graphics. */
+  async function uploadImage(kind: 'logo' | 'photo', file: File | undefined, playerId?: string) {
+    if (!file || !user?.activeOrganizationId) return;
+    const data = new FormData();
+    data.set('file', file);
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const base = `/organizations/${user.activeOrganizationId}`;
+      await apiRequest(
+        apiUrl,
+        kind === 'logo' ? `${base}/teams/${teamId}/logo` : `${base}/players/${playerId}/photo`,
+        { method: 'POST', body: data },
+      );
+      setNotice(kind === 'logo' ? 'Team logo updated.' : 'Player photo updated.');
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The image could not be uploaded.');
     } finally {
       setBusy(false);
     }
@@ -1085,6 +1148,17 @@ export function TeamSquadClient({
               error={editCountryInvalid ? 'Use a 2-letter code, e.g. BD' : undefined}
             />
           </div>
+          {editing ? (
+            <ImageField
+              label="Player photo"
+              hint="Head and shoulders, shown on broadcast graphics."
+              done={Boolean(
+                roster.find((entry) => entry.id === editing.id)?.player.profilePhotoFileId,
+              )}
+              disabled={busy}
+              onFile={(file) => void uploadImage('photo', file, editing.player.id)}
+            />
+          ) : null}
           <Select
             label="Playing role"
             value={editRole}
@@ -1162,6 +1236,13 @@ export function TeamSquadClient({
             />
           </div>
           <Input name="primaryColor" label="Team color" type="color" defaultValue={teamColor} />
+          <ImageField
+            label="Team logo"
+            hint="Square PNG with a transparent background looks best."
+            done={Boolean(team.logoFileId)}
+            disabled={busy}
+            onFile={(file) => void uploadImage('logo', file)}
+          />
           <div className="squad-modal-actions">
             <Button type="button" variant="ghost" onClick={() => setTeamSettingsOpen(false)}>
               Cancel

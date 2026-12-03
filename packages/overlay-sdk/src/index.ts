@@ -10,6 +10,7 @@ export const overlayKinds = [
   'last-over',
   'partnership',
   'chase',
+  'equation',
   'full-scorecard',
   'playing-xi',
   'points-table',
@@ -31,6 +32,7 @@ export const onAirGraphics = [
   'last-over',
   'partnership',
   'chase',
+  'equation',
   'full-scorecard',
   'playing-xi',
   'points-table',
@@ -41,6 +43,13 @@ export const onAirGraphics = [
   'lower-third',
 ] as const satisfies readonly OverlayKind[];
 export type OnAirGraphic = (typeof onAirGraphics)[number];
+
+/** The size presets offered to organizers; `scale` can also hold any value in between. */
+export const overlaySizes = [
+  { value: 'small', label: 'Small', scale: 0.9 },
+  { value: 'medium', label: 'Medium', scale: 1.15 },
+  { value: 'large', label: 'Large', scale: 1.4 },
+] as const;
 
 export const overlayThemeSchema = z.enum([
   'international',
@@ -57,7 +66,8 @@ export const overlayConfigSchema = z.object({
   theme: overlayThemeSchema.default('international'),
   position: z.enum(['top', 'bottom']).default('bottom'),
   horizontal: z.enum(['left', 'center', 'right']).default('center'),
-  scale: z.number().min(0.5).max(2).default(1),
+  /** Graphic size: about 0.9 small, 1.15 medium, 1.4 large (see overlaySizes). */
+  scale: z.number().min(0.5).max(2).default(1.15),
   fontScale: z.number().min(0.75).max(1.75).default(1),
   safeAreaX: z.number().min(0).max(20).default(4),
   safeAreaY: z.number().min(0).max(20).default(4),
@@ -70,6 +80,8 @@ export const overlayConfigSchema = z.object({
   /** Broadcast source: the graphic currently on air, or none. */
   activeGraphic: z.enum(onAirGraphics).nullable().default(null),
   showScorebar: z.boolean().default(true),
+  /** In a chase, keep "need X runs from Y balls" above the scorebar. */
+  autoEquation: z.boolean().default(true),
   autoEvents: z.boolean().default(true),
   sponsorOnScorebar: z.boolean().default(true),
   sponsors: z

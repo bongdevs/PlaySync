@@ -608,7 +608,7 @@ body {
     Bahnschrift, 'DIN Alternate', 'Barlow Semi Condensed', 'Arial Narrow', Inter,
     'Noto Sans Bengali', system-ui, sans-serif;
   font-size: calc(
-    min(1vw, 1.7778vh) * 0.95 * var(--overlay-scale, 1) * var(--overlay-font-scale, 1)
+    min(1vw, 1.7778vh) * 1.1 * var(--overlay-scale, 1) * var(--overlay-font-scale, 1)
   );
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -662,6 +662,8 @@ body {
 }
 .bx-slot--bar {
   bottom: var(--safe-y);
+  flex-direction: column;
+  align-items: center;
 }
 .bx-stage--top .bx-slot--bar {
   top: var(--safe-y);
@@ -674,6 +676,10 @@ body {
 .bx-stage.has-bar .bx-slot--lower,
 .bx-stage.has-bar .bx-slot--burst {
   bottom: calc(var(--safe-y) + 5.6em);
+}
+.bx-stage.has-bar.has-eq .bx-slot--lower,
+.bx-stage.has-bar.has-eq .bx-slot--burst {
+  bottom: calc(var(--safe-y) + 8.2em);
 }
 .bx-stage--top.has-bar .bx-slot--lower {
   bottom: var(--safe-y);
@@ -688,6 +694,8 @@ body {
   top: var(--safe-y);
   bottom: var(--safe-y);
   align-items: center;
+  /* Full-screen panels stop growing past what fits the frame, whatever the size setting. */
+  font-size: min(1em, calc(min(1vw, 1.7778vh) * 1.2));
 }
 .bx-slot--corner {
   top: var(--safe-y);
@@ -905,6 +913,7 @@ body {
 
 /* ---- scorebar ---- */
 .bx-bar {
+  container-type: inline-size;
   width: min(100%, 96em);
   filter: drop-shadow(0 0.6em 1.4em rgb(0 0 0 / 40%));
 }
@@ -1824,4 +1833,117 @@ body {
     opacity: 0;
     transform: translateX(2em);
   }
+}
+.bx-burst__title {
+  display: grid;
+  gap: 0.1em;
+}
+.bx-burst__kicker {
+  justify-self: start;
+  padding: 0.15em 0.6em;
+  border-radius: 0.25em;
+  background: rgb(0 0 0 / 28%);
+  color: #fff;
+  font-size: 0.95em;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  animation: bx-slide 0.5s 0.1s ease both;
+}
+.bx-burst:has(.bx-burst__kicker) .bx-burst__label {
+  font-size: 3.4em;
+  line-height: 1;
+}
+
+/* ---- size safety: nothing wider than the frame ---- */
+.bx-card,
+.bx-panel,
+.bx-l3,
+.bx-burst {
+  max-width: 100%;
+}
+.bx-l3 {
+  min-width: min(40em, 100%);
+}
+.bx-bar__batters,
+.bx-bat {
+  min-width: 0;
+}
+/* At large sizes the scorebar drops its least important parts instead of overflowing. */
+@container (max-width: 78em) {
+  .bx-bar__spon {
+    display: none;
+  }
+}
+@container (max-width: 66em) {
+  .bx-bar__over {
+    display: none;
+  }
+  .bx-bar__team small {
+    display: none;
+  }
+}
+@container (max-width: 54em) {
+  .bx-bar__bowler {
+    display: none;
+  }
+}
+
+/* ---- runs needed (equation) ---- */
+.bx-eq {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  width: min(64em, 100%);
+  padding: 0.9em 1.3em;
+  border-left: 0.4em solid var(--team);
+  border-radius: 0.45em;
+  background: var(--bx-bg);
+  box-shadow: var(--bx-shadow);
+  text-transform: uppercase;
+}
+.bx-eq__text {
+  flex: 1;
+  font-size: 1.7em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.bx-eq__text strong {
+  color: var(--bx-accent);
+  font-size: 1.15em;
+  font-weight: 900;
+}
+.bx-eq__meta {
+  display: grid;
+  gap: 0.15em;
+  color: var(--bx-muted);
+  font-size: 0.85em;
+  text-align: right;
+  white-space: nowrap;
+}
+.bx-eq__meta b {
+  color: var(--bx-ink);
+}
+.bx-eq--compact {
+  width: auto;
+  max-width: 100%;
+  padding: 0.35em 1.1em 0.35em 0.5em;
+  border-left: 0;
+  border-radius: 0.4em 0.4em 0 0;
+  background: var(--team);
+  color: #fff;
+  box-shadow: none;
+  animation: bx-in 0.5s ease both;
+}
+.bx-eq--compact .bx-badge {
+  width: 1.6em;
+  height: 1.6em;
+}
+.bx-eq--compact .bx-eq__text {
+  font-size: 1.15em;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+}
+.bx-eq--compact .bx-eq__text strong {
+  color: #fff;
+  font-size: 1.2em;
 }

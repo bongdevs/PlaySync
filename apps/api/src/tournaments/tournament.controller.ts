@@ -37,7 +37,7 @@ import {
 import { TournamentService } from './tournament.service.js';
 
 const idSchema = z.uuid();
-const assetKindSchema = z.enum(['logo', 'cover', 'rules']);
+const assetKindSchema = z.enum(['logo', 'cover', 'rules', 'sponsor']);
 const uploadLimit = getApiConfig().auth.maxUploadBytes;
 
 @Controller('organizations/:organizationId/tournaments')

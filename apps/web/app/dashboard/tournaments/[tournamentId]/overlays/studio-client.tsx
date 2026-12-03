@@ -3,6 +3,7 @@
 import {
   defaultOverlayConfig,
   onAirGraphics,
+  overlaySizes,
   overlayKinds,
   type OnAirGraphic,
   type OverlayConfig,
@@ -33,6 +34,7 @@ type OverlayRecord = {
   lastUsedAt: string | null;
   token?: string;
 };
+type Branding = { tournamentLogo: boolean; sponsors: Array<{ name: string; hasLogo: boolean }> };
 type StudioTeam = {
   id: string;
   name: string;
@@ -56,6 +58,7 @@ const graphicInfo: Record<
   bowler: { label: 'Bowler', hint: 'Figures and this over', group: 'live' },
   'last-over': { label: 'This over', hint: 'Ball by ball', group: 'live' },
   partnership: { label: 'Partnership', hint: 'Current stand', group: 'live' },
+  equation: { label: 'Runs needed', hint: 'Need X runs from Y balls', group: 'live' },
   chase: { label: 'Chase / projection', hint: 'Need X from Y', group: 'live' },
   'player-card': { label: 'Player card', hint: 'Spotlight player', group: 'live' },
   'full-scorecard': { label: 'Scorecard', hint: 'Full innings card', group: 'full' },
@@ -74,6 +77,7 @@ const sourceLabels: Record<OverlayKind, string> = {
   bowler: 'Bowler',
   'last-over': 'This over',
   partnership: 'Partnership',
+  equation: 'Runs needed',
   chase: 'Chase',
   'full-scorecard': 'Full scorecard',
   'playing-xi': 'Playing XI',
@@ -171,44 +175,6 @@ function Section({
   );
 }
 
-function UploadButton({
-  label,
-  onFile,
-  disabled,
-  done,
-}: {
-  label: string;
-  onFile: (file: File) => void;
-  disabled?: boolean;
-  done?: boolean;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        className={done ? 'os-btn os-btn--sm os-btn--done' : 'os-btn os-btn--sm'}
-        disabled={disabled}
-        onClick={() => input.current?.click()}
-      >
-        {done ? '✓ ' : ''}
-        {label}
-      </button>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        accept="image/png,image/jpeg,image/webp"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) onFile(file);
-        }}
-      />
-    </>
-  );
-}
-
 export function OverlayStudioClient({
   apiUrl,
   overlayUrl,
@@ -223,14 +189,13 @@ export function OverlayStudioClient({
   const [matchId, setMatchId] = useState('');
   const [overlay, setOverlay] = useState<OverlayRecord | null>();
   const [teams, setTeams] = useState<StudioTeam[]>([]);
+  const [branding, setBranding] = useState<Branding>({ tournamentLogo: false, sponsors: [] });
   const [secretBaseUrl, setSecretBaseUrl] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('control');
   const [previewKind, setPreviewKind] = useState<OverlayKind>('broadcast');
-  const [sponsorName, setSponsorName] = useState('');
-  const [photoTeam, setPhotoTeam] = useState('');
   const [previewOnly, setPreviewOnly] = useState(false);
   const [lowerThird, setLowerThird] = useState({ title: '', subtitle: '' });
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -243,12 +208,14 @@ export function OverlayStudioClient({
 
   const loadOverlay = useCallback(async () => {
     if (!path) return;
-    const response = await apiRequest<{ overlay: OverlayRecord | null; teams?: StudioTeam[] }>(
-      apiUrl,
-      path,
-    );
+    const response = await apiRequest<{
+      overlay: OverlayRecord | null;
+      teams?: StudioTeam[];
+      branding?: Branding;
+    }>(apiUrl, path);
     setOverlay(response.overlay);
     setTeams(response.teams ?? []);
+    setBranding(response.branding ?? { tournamentLogo: false, sponsors: [] });
     if (response.overlay) setLowerThird(response.overlay.configuration.lowerThird);
     // Remembered on this browser (all tabs), since the server shows the link only once.
     setSecretBaseUrl(
@@ -347,12 +314,6 @@ export function OverlayStudioClient({
     );
   }
 
-  async function upload(url: string, file: File, success: string) {
-    const data = new FormData();
-    data.set('file', file);
-    await action(() => apiRequest(apiUrl, url, { method: 'POST', body: data }), success);
-  }
-
   /** Play a celebration: on air (OBS and this preview) or, for a rehearsal, here only. */
   function playAnimation(eventType: string) {
     if (previewOnly) {
@@ -376,8 +337,6 @@ export function OverlayStudioClient({
 
   const configuration = overlay?.configuration ?? defaultOverlayConfig;
   const selectedMatch = matches.find((match) => match.id === matchId);
-  const players = teams.flatMap((team) => team.players.map((player) => ({ ...player, team })));
-  const photoTeamEntry = teams.find((team) => team.id === photoTeam) ?? teams[0];
   const previewSrc = secretBaseUrl ? `${secretBaseUrl}/${previewKind}?preview=1` : '';
 
   if (!user && !error) {
@@ -549,7 +508,7 @@ export function OverlayStudioClient({
                 [
                   ['control', 'On air'],
                   ['design', 'Look'],
-                  ['branding', 'Logos & photos'],
+                  ['branding', 'Logos & sponsors'],
                   ['sources', 'OBS links'],
                 ] as const
               ).map(([value, label]) => (
@@ -614,7 +573,10 @@ export function OverlayStudioClient({
                   ))}
                 </Section>
 
-                <Section title="Always on">
+                <Section
+                  title="Automatic"
+                  hint="Switch these on or off any time; OBS updates within a second."
+                >
                   <Toggle
                     label="Scorebar"
                     hint="The score strip at the bottom. Hidden while a full-screen graphic is on."
@@ -622,10 +584,16 @@ export function OverlayStudioClient({
                     onChange={(value) => void patch({ showScorebar: value })}
                   />
                   <Toggle
-                    label="Automatic animations"
-                    hint="FOUR, SIX, WICKET, fifty and hundred play by themselves."
+                    label="Auto animations from the scorer"
+                    hint="When the scorer taps 4, 6 or a wicket (bowled, caught, run out…), OBS plays it. Fifty and hundred too."
                     checked={configuration.autoEvents}
                     onChange={(value) => void patch({ autoEvents: value })}
+                  />
+                  <Toggle
+                    label="Runs needed in the chase"
+                    hint="Second innings: “CTK need 25 runs from 18 balls” sits on top of the scorebar."
+                    checked={configuration.autoEquation}
+                    onChange={(value) => void patch({ autoEquation: value })}
                   />
                   <Toggle
                     label="Sponsor on scorebar"
@@ -783,6 +751,35 @@ export function OverlayStudioClient({
                   ) : null}
                 </Section>
 
+                <Section
+                  title="Graphics size"
+                  hint="Large reads best for viewers on phones. Full-screen cards always fit the frame."
+                >
+                  <div className="os-sizes">
+                    {overlaySizes.map((size) => {
+                      const nearest = overlaySizes.reduce((best, item) =>
+                        Math.abs(item.scale - configuration.scale) <
+                        Math.abs(best.scale - configuration.scale)
+                          ? item
+                          : best,
+                      );
+                      return (
+                        <button
+                          key={size.value}
+                          type="button"
+                          className={nearest.value === size.value ? 'os-size is-on' : 'os-size'}
+                          onClick={() => void patch({ scale: size.scale })}
+                        >
+                          <span className={`os-size__demo os-size__demo--${size.value}`}>
+                            <i />
+                          </span>
+                          <strong>{size.label}</strong>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Section>
+
                 <Section title="Size and position">
                   <div className="os-row">
                     <label className="os-field">
@@ -818,15 +815,15 @@ export function OverlayStudioClient({
                   </div>
                   <label className="os-range">
                     <span>
-                      Size <b>{Math.round(configuration.scale * 100)}%</b>
+                      Fine-tune size <b>{Math.round(configuration.scale * 100)}%</b>
                     </span>
                     <input
                       type="range"
                       min="0.6"
-                      max="1.5"
+                      max="1.8"
                       step="0.05"
                       defaultValue={configuration.scale}
-                      key={`scale-${overlay.id}`}
+                      key={`scale-${overlay.id}-${configuration.scale}`}
                       onMouseUp={(event) =>
                         void patch({ scale: Number(event.currentTarget.value) })
                       }
@@ -863,149 +860,104 @@ export function OverlayStudioClient({
 
             {tab === 'branding' ? (
               <>
+                <p className="os-auto-note">
+                  Logos, photos and sponsors come straight from your tournament, team and player
+                  settings. Change them there and the broadcast updates by itself — nothing to
+                  upload here.
+                </p>
+
                 <Section
                   title="Tournament logo"
-                  hint="Shown at the left of the scorebar and on every card. Transparent PNG looks best."
+                  actions={
+                    <a
+                      className="os-btn os-btn--sm"
+                      href={`/dashboard/tournaments/${tournamentId}#branding`}
+                    >
+                      Tournament settings
+                    </a>
+                  }
                 >
-                  <div className="os-asset">
-                    <span>
-                      {configuration.tournamentLogoFileId
-                        ? 'Custom logo in use'
-                        : 'Using the tournament logo from settings'}
-                    </span>
-                    <UploadButton
-                      label={configuration.tournamentLogoFileId ? 'Replace' : 'Upload logo'}
-                      done={Boolean(configuration.tournamentLogoFileId)}
-                      disabled={busy}
-                      onFile={(file) =>
-                        void upload(
-                          `${path}/assets/tournament-logo`,
-                          file,
-                          'Tournament logo uploaded.',
-                        )
-                      }
-                    />
-                    {configuration.tournamentLogoFileId ? (
-                      <button
-                        className="os-btn os-btn--sm os-btn--ghost"
-                        onClick={() =>
-                          void patch({ tournamentLogoFileId: null }, 'Custom logo removed.')
-                        }
-                      >
-                        Remove
-                      </button>
-                    ) : null}
+                  <div className="os-status">
+                    <span className={branding.tournamentLogo ? 'os-check is-ok' : 'os-check'} />
+                    {branding.tournamentLogo
+                      ? 'Logo set — shown on the scorebar and every card.'
+                      : 'No logo yet — the tournament initials are shown.'}
                   </div>
                 </Section>
 
                 <Section
-                  title={`Sponsors (${configuration.sponsors.length}/8)`}
-                  hint="Rotate every 8 seconds on the scorebar and on card footers."
+                  title={`Sponsors (${branding.sponsors.length})`}
+                  hint="Rotate every 8 seconds on the scorebar and card footers."
+                  actions={
+                    <a
+                      className="os-btn os-btn--sm"
+                      href={`/dashboard/tournaments/${tournamentId}#details`}
+                    >
+                      Edit sponsors
+                    </a>
+                  }
                 >
-                  {configuration.sponsors.length ? (
+                  {branding.sponsors.length ? (
                     <ul className="os-list">
-                      {configuration.sponsors.map((sponsor, index) => (
-                        <li key={`${sponsor.fileId ?? 'text'}-${index}`}>
+                      {branding.sponsors.map((sponsor, index) => (
+                        <li key={`${sponsor.name}-${index}`}>
+                          <span className={sponsor.hasLogo ? 'os-check is-ok' : 'os-check'} />
                           <span className="os-list__main">
-                            <strong>{sponsor.name || `Sponsor ${index + 1}`}</strong>
-                            <small>{sponsor.fileId ? 'Logo' : 'Text only'}</small>
+                            <strong>{sponsor.name}</strong>
+                            <small>{sponsor.hasLogo ? 'Logo' : 'No logo — name is shown'}</small>
                           </span>
-                          <button
-                            className="os-btn os-btn--sm os-btn--ghost"
-                            disabled={index === 0}
-                            aria-label="Move up"
-                            onClick={() => {
-                              const next = [...configuration.sponsors];
-                              [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
-                              void patch({ sponsors: next });
-                            }}
-                          >
-                            ↑
-                          </button>
-                          <button
-                            className="os-btn os-btn--sm os-btn--ghost"
-                            onClick={() =>
-                              void patch(
-                                { sponsors: configuration.sponsors.filter((_, i) => i !== index) },
-                                'Sponsor removed.',
-                              )
-                            }
-                          >
-                            Remove
-                          </button>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="os-muted">No sponsors yet.</p>
+                    <p className="os-muted">No sponsors in the tournament settings yet.</p>
                   )}
-                  {configuration.sponsors.length < 8 ? (
-                    <div className="os-add">
-                      <input
-                        className="os-input"
-                        placeholder="Sponsor name"
-                        maxLength={60}
-                        value={sponsorName}
-                        onChange={(event) => setSponsorName(event.target.value)}
-                      />
-                      <UploadButton
-                        label="Upload logo"
-                        disabled={busy}
-                        onFile={(file) =>
-                          void upload(
-                            `${path}/assets/sponsor?name=${encodeURIComponent(sponsorName.trim())}`,
-                            file,
-                            'Sponsor added.',
-                          ).then(() => setSponsorName(''))
-                        }
-                      />
-                      <button
-                        className="os-btn os-btn--sm os-btn--ghost"
-                        disabled={!sponsorName.trim() || busy}
-                        onClick={() =>
-                          void patch(
-                            {
-                              sponsors: [
-                                ...configuration.sponsors,
-                                { name: sponsorName.trim(), fileId: null },
-                              ],
-                            },
-                            'Sponsor added.',
-                          ).then(() => setSponsorName(''))
-                        }
-                      >
-                        Add as text
-                      </button>
+                  {configuration.sponsors.length ? (
+                    <div className="os-legacy">
+                      <p className="os-muted">Also added only to this overlay earlier:</p>
+                      <ul className="os-list">
+                        {configuration.sponsors.map((sponsor, index) => (
+                          <li key={`${sponsor.fileId ?? 'text'}-${index}`}>
+                            <span className="os-list__main">
+                              <strong>{sponsor.name || `Sponsor ${index + 1}`}</strong>
+                            </span>
+                            <button
+                              className="os-btn os-btn--sm os-btn--ghost"
+                              onClick={() =>
+                                void patch(
+                                  {
+                                    sponsors: configuration.sponsors.filter((_, i) => i !== index),
+                                  },
+                                  'Sponsor removed.',
+                                )
+                              }
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   ) : null}
                 </Section>
 
-                <Section
-                  title="Team logos"
-                  hint="Used on the scorebar, cards and the points table."
-                >
+                <Section title="Team logos">
                   <ul className="os-list">
                     {teams.map((team) => (
                       <li key={team.id}>
-                        <span className="os-dot" style={{ background: team.color ?? '#94a3b8' }} />
+                        <span className={team.hasLogo ? 'os-check is-ok' : 'os-check'} />
                         <span className="os-list__main">
                           <strong>{team.name}</strong>
                           <small>
-                            {team.hasLogo ? 'Logo uploaded' : 'No logo — short name is shown'}
+                            {team.hasLogo ? 'Logo set' : 'No logo — short name is shown'}
                           </small>
                         </span>
-                        <UploadButton
-                          label={team.hasLogo ? 'Replace' : 'Upload'}
-                          done={team.hasLogo}
-                          disabled={busy || !orgId}
-                          onFile={(file) =>
-                            void upload(
-                              `/organizations/${orgId}/teams/${team.id}/logo`,
-                              file,
-                              `${team.name} logo uploaded.`,
-                            )
-                          }
-                        />
+                        <a
+                          className="os-btn os-btn--sm os-btn--ghost"
+                          href={`/dashboard/tournaments/${tournamentId}/teams/${team.id}`}
+                        >
+                          Team settings
+                        </a>
                       </li>
                     ))}
                   </ul>
@@ -1013,55 +965,38 @@ export function OverlayStudioClient({
 
                 <Section
                   title="Player photos"
-                  hint="Head-and-shoulders photos appear on batter, bowler, player and wicket graphics."
-                  actions={
-                    teams.length > 1 ? (
-                      <div className="os-seg">
-                        {teams.map((team) => (
-                          <button
-                            key={team.id}
-                            type="button"
-                            className={photoTeamEntry?.id === team.id ? 'is-on' : ''}
-                            onClick={() => setPhotoTeam(team.id)}
-                          >
-                            {team.shortName ?? team.name}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null
-                  }
+                  hint="Shown on batter, bowler, player card and wicket graphics."
                 >
-                  <p className="os-muted">
-                    {players.filter((player) => player.hasPhoto).length} of {players.length} players
-                    have a photo.
-                  </p>
-                  <ul className="os-list os-list--scroll">
-                    {(photoTeamEntry?.players ?? []).map((player) => (
-                      <li key={player.id}>
-                        <span className="os-jersey">{player.jerseyNumber ?? '–'}</span>
-                        <span className="os-list__main">
-                          <strong>
-                            {player.name}
-                            {player.captain ? ' (C)' : ''}
-                          </strong>
-                          <small>
-                            {player.hasPhoto ? 'Photo uploaded' : 'No photo — initials shown'}
-                          </small>
-                        </span>
-                        <UploadButton
-                          label={player.hasPhoto ? 'Replace' : 'Upload'}
-                          done={player.hasPhoto}
-                          disabled={busy || !orgId}
-                          onFile={(file) =>
-                            void upload(
-                              `/organizations/${orgId}/players/${player.id}/photo`,
-                              file,
-                              `Photo for ${player.name} uploaded.`,
-                            )
-                          }
-                        />
-                      </li>
-                    ))}
+                  <ul className="os-list">
+                    {teams.map((team) => {
+                      const withPhoto = team.players.filter((player) => player.hasPhoto).length;
+                      return (
+                        <li key={team.id}>
+                          <span
+                            className={
+                              team.players.length && withPhoto === team.players.length
+                                ? 'os-check is-ok'
+                                : 'os-check'
+                            }
+                          />
+                          <span className="os-list__main">
+                            <strong>{team.name}</strong>
+                            <small>
+                              {withPhoto} of {team.players.length} players have a photo
+                              {withPhoto < team.players.length
+                                ? ' — initials shown for the rest'
+                                : ''}
+                            </small>
+                          </span>
+                          <a
+                            className="os-btn os-btn--sm os-btn--ghost"
+                            href={`/dashboard/tournaments/${tournamentId}/teams/${team.id}`}
+                          >
+                            Squad
+                          </a>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </Section>
               </>

@@ -208,7 +208,7 @@ function PanelFoot({ snap, children }: { snap: Snap; children?: ReactNode }) {
 
 /* ------------------------------------------------------------------ derived data */
 
-function chaseInfo(snap: Snap) {
+export function chaseInfo(snap: Snap) {
   const s = snap.score;
   if (!s.target || s.inningsNumber !== 2) return null;
   const perOver = s.ballsPerOver ?? 6;
@@ -706,6 +706,52 @@ export function PlayerCard({ snap }: { snap: Snap }) {
   );
 }
 
+/** "CTK need 25 runs from 18 balls": compact above the scorebar, or a large on-air banner. */
+export function Equation({ snap, compact = false }: { snap: Snap; compact?: boolean }) {
+  const s = snap.score;
+  const team = sideTeam(snap, s.battingSide);
+  const chase = chaseInfo(snap);
+  const live = chase && !s.result && chase.need > 0;
+  if (compact && !live) return null;
+  const plural = (n: number, word: string) => `${word}${n === 1 ? '' : 's'}`;
+  return (
+    <section
+      className={compact ? 'bx-eq bx-eq--compact' : 'bx-eq'}
+      style={teamStyle(team)}
+      aria-label="Runs needed"
+    >
+      <Badge team={team} size="sm" />
+      {live && chase ? (
+        <span className="bx-eq__text">
+          <b>{team?.shortName ?? 'Team'}</b> need <strong>{chase.need}</strong>{' '}
+          {plural(chase.need, 'run')}
+          {chase.ballsLeft !== undefined ? (
+            <>
+              {' '}
+              from <strong>{chase.ballsLeft}</strong> {plural(chase.ballsLeft, 'ball')}
+            </>
+          ) : null}
+        </span>
+      ) : (
+        <span className="bx-eq__text">{statusLine(snap)}</span>
+      )}
+      {!compact && live && chase ? (
+        <span className="bx-eq__meta">
+          <span>
+            Target <b>{chase.target}</b>
+          </span>
+          <span>
+            Req. rate <b>{chase.rrr?.toFixed(2) ?? '—'}</b>
+          </span>
+          <span>
+            Wickets left <b>{Math.max(0, 10 - s.wickets)}</b>
+          </span>
+        </span>
+      ) : null}
+    </section>
+  );
+}
+
 export function LowerThird({ snap }: { snap: Snap }) {
   const { title, subtitle } = snap.configuration.lowerThird;
   return (
@@ -1067,6 +1113,10 @@ export type BurstInfo = {
   detail?: string | undefined;
   /** Played by the operator, so it shows even when automatic animations are off. */
   manual?: boolean;
+  /** Wickets recorded by the scorer: how the batter was out. */
+  dismissal?: { kind: string; fielder?: string | undefined; bowler?: string | undefined };
+  /** The dismissed batter's final score. */
+  score?: { runs: number; balls: number };
 };
 
 /** Work out which celebration (if any) an incoming event deserves, using the snapshot from
@@ -1078,7 +1128,23 @@ export function burstFor(event: OverlayRealtimeEvent, before: Snap | undefined):
   if (type === 'RECORD_DELIVERY') {
     if (p.wicket) {
       const out = typeof p.outBatter === 'string' ? p.outBatter : striker;
-      return { id: event.eventId, label: 'WICKET', playerId: out };
+      const legal = !Number(p.wides ?? 0) && !p.noBall;
+      const prev = out ? before?.score.batters[out] : undefined;
+      const facing = out === striker;
+      return {
+        id: event.eventId,
+        label: 'WICKET',
+        playerId: out,
+        dismissal: {
+          kind: typeof p.wicket === 'string' ? p.wicket : 'OUT',
+          fielder: typeof p.fielder === 'string' ? p.fielder : undefined,
+          bowler: before?.score.currentBowler,
+        },
+        score: {
+          runs: (prev?.runs ?? 0) + (facing ? Number(p.runs ?? 0) : 0),
+          balls: (prev?.balls ?? 0) + (facing && legal ? 1 : 0),
+        },
+      };
     }
     const runs = Number(p.runs ?? 0);
     const extras = Number(p.wides ?? 0) + Number(p.byes ?? 0) + Number(p.legByes ?? 0);
@@ -1115,6 +1181,42 @@ export function burstFor(event: OverlayRealtimeEvent, before: Snap | undefined):
   return null;
 }
 
+const dismissalWords: Record<string, string> = {
+  BOWLED: 'Bowled',
+  CAUGHT: 'Caught',
+  LBW: 'LBW',
+  RUN_OUT: 'Run out',
+  STUMPED: 'Stumped',
+  HIT_WICKET: 'Hit wicket',
+  RETIRED_OUT: 'Retired out',
+  OBSTRUCTING_THE_FIELD: 'Obstructing',
+  TIMED_OUT: 'Timed out',
+};
+
+/** Scorecard notation, e.g. "c Liton Das b Rubel Hossain". */
+function howOut(snap: Snap, dismissal: NonNullable<BurstInfo['dismissal']>) {
+  const bowler = dismissal.bowler ? fullName(snap, dismissal.bowler) : '';
+  const fielder = dismissal.fielder ? fullName(snap, dismissal.fielder) : '';
+  const b = bowler ? `b ${bowler}` : '';
+  switch (dismissal.kind) {
+    case 'BOWLED':
+      return b;
+    case 'CAUGHT':
+      if (fielder && dismissal.fielder === dismissal.bowler) return `c & b ${bowler}`;
+      return [fielder ? `c ${fielder}` : 'caught', b].filter(Boolean).join(' ');
+    case 'LBW':
+      return ['lbw', b].filter(Boolean).join(' ');
+    case 'RUN_OUT':
+      return fielder ? `run out (${fielder})` : 'run out';
+    case 'STUMPED':
+      return [fielder ? `st ${fielder}` : 'stumped', b].filter(Boolean).join(' ');
+    case 'HIT_WICKET':
+      return ['hit wicket', b].filter(Boolean).join(' ');
+    default:
+      return (dismissalWords[dismissal.kind] ?? dismissal.kind).toLowerCase();
+  }
+}
+
 export function EventBurst({ snap, burst }: { snap: Snap; burst: BurstInfo }) {
   const player = findPlayer(snap, burst.playerId);
   const team = teamOfPlayer(snap, burst.playerId) ?? sideTeam(snap, snap.score.battingSide);
@@ -1135,7 +1237,12 @@ export function EventBurst({ snap, burst }: { snap: Snap; burst: BurstInfo }) {
     >
       <div className="bx-burst__wipe" />
       <div className="bx-burst__body">
-        <strong className="bx-burst__label">{label}</strong>
+        <span className="bx-burst__title">
+          {burst.dismissal ? <small className="bx-burst__kicker">Wicket</small> : null}
+          <strong className="bx-burst__label">
+            {burst.dismissal ? (dismissalWords[burst.dismissal.kind] ?? 'Out') : label}
+          </strong>
+        </span>
         {burst.label === 'RESULT' ? (
           <span className="bx-burst__who">{statusLine(snap)}</span>
         ) : player ? (
@@ -1144,7 +1251,15 @@ export function EventBurst({ snap, burst }: { snap: Snap; burst: BurstInfo }) {
             <span>
               <b>{player.name}</b>
               <small>
-                {burst.detail ?? (stats ? `${stats.runs} (${stats.balls})` : (team?.name ?? ''))}
+                {burst.dismissal
+                  ? [
+                      howOut(snap, burst.dismissal),
+                      burst.score ? `${burst.score.runs} (${burst.score.balls})` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : (burst.detail ??
+                    (stats ? `${stats.runs} (${stats.balls})` : (team?.name ?? '')))}
               </small>
             </span>
           </span>
@@ -1186,6 +1301,8 @@ export function CricketGraphic({ kind, snap }: { kind: OverlayKind; snap: Snap }
       return <LastOver snap={snap} />;
     case 'partnership':
       return <Partnership snap={snap} />;
+    case 'equation':
+      return <Equation snap={snap} />;
     case 'chase':
       return <Chase snap={snap} />;
     case 'full-scorecard':

@@ -29,7 +29,7 @@ export type Tournament = {
   publicContactEmail: string | null;
   publicContactPhone: string | null;
   publicWebsiteUrl: string | null;
-  sponsorInfo: Array<{ name: string; websiteUrl?: string | null }>;
+  sponsorInfo: Array<{ name: string; websiteUrl?: string | null; logoFileId?: string | null }>;
   publicSettings: { showSponsors?: boolean; showContact?: boolean; showSchedule?: boolean };
   publishedAt: string | null;
   logoFileId: string | null;

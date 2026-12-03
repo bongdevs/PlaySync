@@ -91,10 +91,14 @@ export class OverlayService {
       where: { organizationId, tournamentId, matchId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
     });
-    const teams = await this.studioTeams(tournamentId, matchId);
-    if (!overlay) return { overlay: null, teams };
+    const [teams, branding] = await Promise.all([
+      this.studioTeams(tournamentId, matchId),
+      this.studioBranding(tournamentId),
+    ]);
+    if (!overlay) return { overlay: null, teams, branding };
     return {
       teams,
+      branding,
       overlay: {
         id: overlay.id,
         enabled: overlay.enabled,
@@ -377,6 +381,23 @@ export class OverlayService {
     });
     this.snapshotCache.set(overlay.id, { expiresAt: Date.now() + 250, value });
     return value;
+  }
+
+  /** What the broadcast takes from the tournament settings: its logo and sponsors. */
+  private async studioBranding(tournamentId: string) {
+    const tournament = await this.database.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { logoFileId: true, sponsorInfo: true },
+    });
+    const sponsors = Array.isArray(tournament?.sponsorInfo)
+      ? (tournament.sponsorInfo as Array<{ name?: string; logoFileId?: string | null }>)
+      : [];
+    return {
+      tournamentLogo: Boolean(tournament?.logoFileId),
+      sponsors: sponsors
+        .filter((sponsor) => Boolean(sponsor.name))
+        .map((sponsor) => ({ name: sponsor.name!, hasLogo: Boolean(sponsor.logoFileId) })),
+    };
   }
 
   /** Teams and squads of the match, so the studio can manage logos, photos and the spotlight. */
@@ -676,7 +697,7 @@ export class OverlayService {
         }
       }
     const sponsors = Array.isArray(match.tournament.sponsorInfo)
-      ? (match.tournament.sponsorInfo as Array<{ name?: string }>)
+      ? (match.tournament.sponsorInfo as Array<{ name?: string; logoFileId?: string | null }>)
       : [];
     await this.database.overlayAccess.update({
       where: { id: overlay.id },
@@ -685,17 +706,19 @@ export class OverlayService {
     const overlayScore = footballState
       ? mapProjectionToOverlayScore('football', footballState)
       : mapProjectionToOverlayScore('cricket', cricketState!);
-    const sponsorList = configuration.sponsors.length
-      ? configuration.sponsors.map((sponsor) => ({
-          name: sponsor.name || 'Sponsor',
-          logoUrl: assetUrl(sponsor.fileId),
-        }))
-      : sponsors
-          .filter((sponsor): sponsor is { name: string } => Boolean(sponsor.name))
-          .map((sponsor, index) => ({
-            name: sponsor.name,
-            logoUrl: index === 0 ? assetUrl(configuration.sponsorFileId) : null,
-          }));
+    // Sponsors come from the tournament settings; any added only to this overlay follow.
+    const sponsorList = [
+      ...sponsors
+        .filter((sponsor) => Boolean(sponsor.name))
+        .map((sponsor) => ({
+          name: sponsor.name!,
+          logoUrl: assetUrl(sponsor.logoFileId ?? null),
+        })),
+      ...configuration.sponsors.map((sponsor) => ({
+        name: sponsor.name || 'Sponsor',
+        logoUrl: assetUrl(sponsor.fileId),
+      })),
+    ];
     if (!sponsorList.length && configuration.sponsorFileId) {
       sponsorList.push({
         name: 'Sponsor',
@@ -763,11 +786,17 @@ export class OverlayService {
       }),
       this.database.tournament.findUnique({
         where: { id: overlay.tournamentId },
-        select: { logoFileId: true },
+        select: { logoFileId: true, sponsorInfo: true },
       }),
     ]);
+    const tournamentSponsorLogos = Array.isArray(tournament?.sponsorInfo)
+      ? (tournament.sponsorInfo as Array<{ logoFileId?: string | null }>).map(
+          (sponsor) => sponsor.logoFileId,
+        )
+      : [];
     const allowedIds = new Set(
       [
+        ...tournamentSponsorLogos,
         configuration.sponsorFileId,
         configuration.tournamentLogoFileId,
         tournament?.logoFileId,

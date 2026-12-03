@@ -26,7 +26,7 @@ import {
   PUBLIC_TOURNAMENT_PROJECTION,
 } from './tournament.rules.js';
 
-type AssetKind = 'logo' | 'cover' | 'rules';
+type AssetKind = 'logo' | 'cover' | 'rules' | 'sponsor';
 type TournamentDataInput = {
   [Key in keyof CreateTournamentInput]?: CreateTournamentInput[Key] | undefined;
 };
@@ -168,6 +168,20 @@ export class TournamentService {
       ]);
     }
     if (input.slug) this.validateSlug(input.slug);
+    const sponsorLogoIds = (input.sponsorInfo ?? []).flatMap((sponsor) =>
+      sponsor.logoFileId ? [sponsor.logoFileId] : [],
+    );
+    if (sponsorLogoIds.length) {
+      const owned = await this.database.fileAsset.count({
+        where: { id: { in: sponsorLogoIds }, organizationId, deletedAt: null },
+      });
+      if (owned !== new Set(sponsorLogoIds).size) {
+        throw new BadRequestException({
+          code: 'SPONSOR_LOGO_INVALID',
+          message: 'Upload the sponsor logo again, then save.',
+        });
+      }
+    }
     if (input.sponsorInfo && input.sponsorInfo.length > 1) {
       await this.featureGuard.assertFeature(tournamentId, 'sponsor_rotation');
     }
@@ -557,21 +571,25 @@ export class TournamentService {
             metadata: { kind },
           },
         });
+        // A sponsor logo is linked to its sponsor when the tournament is saved.
         const previousId =
-          kind === 'logo'
-            ? tournament.logoFileId
-            : kind === 'cover'
-              ? tournament.coverFileId
-              : tournament.rulesFileId;
-        await tx.tournament.update({
-          where: { id: tournamentId },
-          data:
-            kind === 'logo'
-              ? { logoFileId: created.id }
+          kind === 'sponsor'
+            ? null
+            : kind === 'logo'
+              ? tournament.logoFileId
               : kind === 'cover'
-                ? { coverFileId: created.id }
-                : { rulesFileId: created.id },
-        });
+                ? tournament.coverFileId
+                : tournament.rulesFileId;
+        if (kind !== 'sponsor')
+          await tx.tournament.update({
+            where: { id: tournamentId },
+            data:
+              kind === 'logo'
+                ? { logoFileId: created.id }
+                : kind === 'cover'
+                  ? { coverFileId: created.id }
+                  : { rulesFileId: created.id },
+          });
         if (previousId) {
           await tx.fileAsset.updateMany({
             where: { id: previousId, organizationId, tournamentId },

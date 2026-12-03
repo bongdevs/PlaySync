@@ -2,7 +2,15 @@
 
 import type { OverlayKind, OverlaySnapshot } from '@playsync/overlay-sdk';
 import { useEffect, useState } from 'react';
-import { CricketGraphic, EventBurst, Scorebar, slotOf, type BurstInfo } from './cricket-graphics';
+import {
+  chaseInfo,
+  CricketGraphic,
+  Equation,
+  EventBurst,
+  Scorebar,
+  slotOf,
+  type BurstInfo,
+} from './cricket-graphics';
 
 /** Keeps the last graphic mounted briefly so it can animate out. */
 function usePresence<T>(value: T | null, ms = 450) {
@@ -52,13 +60,21 @@ export function CricketStage({
 
   const centerUp = broadcast && shown !== null && slotOf(shown) === 'center' && !leaving;
   const showBar = broadcast && config.showScorebar && !centerUp;
+  const chase = chaseInfo(snapshot);
+  const lowerUp = shown !== null && slotOf(shown) === 'lower' && !leaving;
+  // The runs-needed strip sits on the scorebar in a chase, unless a card is up above it.
+  const showEquation =
+    config.autoEquation &&
+    Boolean(chase && chase.need > 0 && !snapshot.score.result) &&
+    !lowerUp &&
+    shown !== 'equation';
   const showBurst =
     burst !== null &&
     (kind === 'event-animation' || (broadcast && (config.autoEvents || burst.manual === true)));
 
   return (
     <main
-      className={`bx-stage bx-stage--${config.position} bx-stage--${config.horizontal}${showBar || kind === 'scorebar' ? ' has-bar' : ''}`}
+      className={`bx-stage bx-stage--${config.position} bx-stage--${config.horizontal}${showBar || kind === 'scorebar' ? ' has-bar' : ''}${showEquation && (showBar || kind === 'scorebar') ? ' has-eq' : ''}`}
       data-theme={config.theme}
       style={style}
     >
@@ -67,6 +83,7 @@ export function CricketStage({
       {broadcast ? (
         <>
           <div className={`bx-slot bx-slot--bar${showBar ? '' : ' is-hidden'}`}>
+            {showEquation ? <Equation snap={snapshot} compact /> : null}
             <Scorebar snap={snapshot} />
           </div>
           {shown ? (
@@ -80,6 +97,7 @@ export function CricketStage({
         </>
       ) : kind === 'event-animation' ? null : (
         <div className={`bx-slot bx-slot--${slotOf(kind)}`}>
+          {kind === 'scorebar' && showEquation ? <Equation snap={snapshot} compact /> : null}
           <CricketGraphic kind={kind} snap={snapshot} />
         </div>
       )}

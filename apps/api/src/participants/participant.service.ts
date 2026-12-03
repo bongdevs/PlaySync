@@ -438,7 +438,9 @@ export class ParticipantService {
           orderBy: [{ team: { name: 'asc' } }, { jerseyNumber: 'asc' }],
           include: {
             team: { select: { id: true, name: true, shortName: true } },
-            player: { select: { id: true, displayName: true, playingRoles: true } },
+            player: {
+              select: { id: true, displayName: true, playingRoles: true, profilePhotoFileId: true },
+            },
           },
         }),
       query,

@@ -12,6 +12,8 @@ const optionalText = (max: number) =>
 const sponsorSchema = z.object({
   name: z.string().trim().min(1).max(160),
   websiteUrl: optionalUrl,
+  /** Uploaded through POST …/assets/sponsor; shown on the public page and OBS overlays. */
+  logoFileId: z.uuid().nullable().optional(),
 });
 
 export const tournamentFieldsSchema = z.object({

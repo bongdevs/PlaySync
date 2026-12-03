@@ -9,7 +9,7 @@ import {
 
 describe('overlay SDK', () => {
   it('defines every supported OBS route', () => {
-    expect(overlayKinds).toHaveLength(17);
+    expect(overlayKinds).toHaveLength(18);
     expect(overlayKinds).toContain('broadcast');
     expect(overlayKinds).toContain('scorebar');
     expect(overlayKinds).toContain('event-animation');
@@ -28,7 +28,7 @@ describe('overlay SDK', () => {
   });
 
   it('bounds broadcast positioning and color configuration', () => {
-    expect(defaultOverlayConfig.scale).toBe(1);
+    expect(defaultOverlayConfig.scale).toBe(1.15);
     expect(() => overlayConfigSchema.parse({ scale: 2.1 })).toThrow();
     expect(() => overlayConfigSchema.parse({ safeAreaX: 21 })).toThrow();
     expect(() => overlayConfigSchema.parse({ homeColor: 'red' })).toThrow();

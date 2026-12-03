@@ -34,7 +34,7 @@ function iso(form: FormData, key: string): string | null {
   return typeof value === 'string' && value ? new Date(value).toISOString() : null;
 }
 
-type Sponsor = { name: string; websiteUrl?: string | null };
+type Sponsor = { name: string; websiteUrl?: string | null; logoFileId?: string | null };
 
 export function TournamentDetailClient({
   apiUrl,
@@ -143,6 +143,7 @@ export function TournamentDetailClient({
                 .map((sponsor) => ({
                   name: sponsor.name.trim(),
                   websiteUrl: sponsor.websiteUrl?.trim() || null,
+                  logoFileId: sponsor.logoFileId ?? null,
                 }))
                 .filter((sponsor) => sponsor.name),
               publicSettings: tournament?.publicSettings ?? {
@@ -155,6 +156,33 @@ export function TournamentDetailClient({
         ),
       'Tournament saved.',
     );
+  }
+
+  /** Upload a sponsor's logo; it is linked to the sponsor when the form is saved. */
+  async function uploadSponsorLogo(index: number, file?: File) {
+    if (!file || !user?.activeOrganizationId) return;
+    const data = new FormData();
+    data.set('file', file);
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const asset = await apiRequest<{ id: string }>(
+        apiUrl,
+        `/organizations/${user.activeOrganizationId}/tournaments/${tournamentId}/assets/sponsor`,
+        { method: 'POST', body: data },
+      );
+      setSponsors((current) =>
+        current.map((item, itemIndex) =>
+          itemIndex === index ? { ...item, logoFileId: asset.id } : item,
+        ),
+      );
+      setNotice('Sponsor logo added. Click Save changes to keep it.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The logo could not be uploaded.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function upload(kind: 'logo' | 'cover' | 'rules', file?: File) {
@@ -346,7 +374,8 @@ export function TournamentDetailClient({
               <strong>Sponsors</strong>
               <p>
                 Add one sponsor on the free package. Multiple sponsors rotate when the tournament
-                package includes sponsor rotation.
+                package includes sponsor rotation. Sponsor logos also appear on the live broadcast
+                graphics automatically.
               </p>
             </div>
             {sponsors.map((sponsor, index) => (
@@ -374,6 +403,24 @@ export function TournamentDetailClient({
                     )
                   }
                 />
+                <label
+                  className={
+                    sponsor.logoFileId ? 'sponsor-logo-upload is-done' : 'sponsor-logo-upload'
+                  }
+                >
+                  {sponsor.logoFileId ? '✓ Logo added — replace' : 'Upload logo'}
+                  <input
+                    type="file"
+                    hidden
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={busy}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      void uploadSponsorLogo(index, file);
+                    }}
+                  />
+                </label>
                 {sponsors.length > 1 ? (
                   <Button
                     type="button"
