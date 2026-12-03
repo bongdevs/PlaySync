@@ -192,4 +192,9 @@ export class PublicHomeController {
   @Get('home') home() {
     return this.fixtureService.publicHome();
   }
+  /** Every public match on air right now, plus what starts next, for the /live page. */
+  @Get('live') async live() {
+    const { live, upcoming } = await this.fixtureService.publicHome({ liveTake: 60 });
+    return { live, upcoming };
+  }
 }

@@ -715,7 +715,7 @@ export class FixtureService {
    * what just finished and which tournaments are running. Only PUBLIC tournaments and
    * matches are listed (unlisted ones stay reachable by link only).
    */
-  async publicHome() {
+  async publicHome(options: { liveTake?: number } = {}) {
     const now = new Date();
     const tournamentWhere: Prisma.TournamentWhereInput = {
       deletedAt: null,
@@ -760,7 +760,7 @@ export class FixtureService {
         where: { ...publicMatch, status: { in: ['LIVE', 'PAUSED'] } },
         select: matchSelect,
         orderBy: [{ startedAt: 'desc' }],
-        take: 12,
+        take: options.liveTake ?? 12,
       }),
       this.database.match.findMany({
         where: {
