@@ -86,7 +86,7 @@ export function TeamBadge({
 }: {
   name: string;
   color?: string | null | undefined;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 }) {
   let hash = 0;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360;

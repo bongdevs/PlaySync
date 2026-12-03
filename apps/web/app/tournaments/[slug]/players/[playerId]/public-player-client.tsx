@@ -1,8 +1,9 @@
 'use client';
 
-import { Card, EmptyState, PublicTournamentShell, Skeleton, StatCard, Table } from '@playsync/ui';
+import { EmptyState, PublicTournamentShell, Skeleton } from '@playsync/ui';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../../../lib/api-client';
+import { initials, TeamBadge } from '../../public-match-list';
 
 type PlayerResponse = {
   tournament: { name: string; status: string };
@@ -47,8 +48,25 @@ type PlayerResponse = {
   }>;
 };
 
-const value = (number: string | number | null) =>
-  number === null ? '—' : Number(number).toFixed(2);
+const fixed = (number: string | number | null) =>
+  number === null || Number.isNaN(Number(number)) ? '—' : Number(number).toFixed(2);
+
+function StatTile({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string | number;
+  accent?: boolean;
+}) {
+  return (
+    <div className={`pp-tile${accent ? ' pp-tile--accent' : ''}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
 
 export function PublicPlayerClient({
   apiUrl,
@@ -71,9 +89,17 @@ export function PublicPlayerClient({
         setError(caught instanceof Error ? caught.message : 'Player unavailable.'),
       );
   }, [apiUrl, playerId, slug]);
+
+  const root = `/tournaments/${encodeURIComponent(slug)}`;
+  const team = data?.current.team;
+  const links = [
+    { label: '← Tournament', href: root },
+    ...(team ? [{ label: team.shortName || team.name, href: `${root}/teams/${team.id}` }] : []),
+    { label: 'Standings & stats', href: `${root}/standings` },
+  ];
   if (error)
     return (
-      <PublicTournamentShell tournament="Player" slug={slug}>
+      <PublicTournamentShell tournament="Player" slug={slug} links={links}>
         <div className="tournament-content">
           <EmptyState title="Player unavailable" description={error} />
         </div>
@@ -81,120 +107,153 @@ export function PublicPlayerClient({
     );
   if (!data)
     return (
-      <PublicTournamentShell tournament="Player" slug={slug}>
+      <PublicTournamentShell tournament="Player" slug={slug} links={links}>
         <div className="tournament-content">
           <Skeleton lines={10} />
         </div>
       </PublicTournamentShell>
     );
+
   const player = data.current;
-  const base = `/tournaments/${encodeURIComponent(slug)}`;
+  const batted = player.innings > 0;
+  const bowled = player.wickets > 0 || player.maidens > 0 || Number(player.economy) > 0;
+  const dismissals = player.catches + player.stumpings + player.runOuts;
+  const role =
+    batted && bowled ? 'All-rounder' : bowled ? 'Bowler' : batted ? 'Batter' : 'Squad player';
+
   return (
     <PublicTournamentShell
-      tournament={player.player.displayName}
+      tournament={data.tournament.name}
       status={data.tournament.status}
       slug={slug}
-      links={[
-        { label: '← Tournament', href: base },
-        ...(player.team
-          ? [
-              {
-                label: player.team.shortName || player.team.name,
-                href: `${base}/teams/${player.team.id}`,
-              },
-            ]
-          : []),
-        { label: 'Points table', href: `${base}/standings` },
-      ]}
+      links={links}
     >
-      <div className="tournament-content">
-        <Card
-          title={player.player.displayName}
-          description={`${player.team?.name || 'Tournament player'} · ${data.tournament.name}`}
-        >
-          <div className="stat-grid">
-            <StatCard label="Career runs" value={String(data.career.runs)} />
-            <StatCard label="Career wickets" value={String(data.career.wickets)} />
-            <StatCard label="Matches" value={String(data.career.matches)} />
-          </div>
-        </Card>
-        <Card title="Batting">
-          <Table
-            caption="Batting statistics"
-            columns={[
-              { key: 'runs', label: 'Runs' },
-              { key: 'innings', label: 'Inn' },
-              { key: 'notOuts', label: 'NO' },
-              { key: 'highest', label: 'HS' },
-              { key: 'average', label: 'Avg' },
-              { key: 'strikeRate', label: 'SR' },
-              { key: 'fours', label: '4s' },
-              { key: 'sixes', label: '6s' },
-            ]}
-            rows={[
-              {
-                runs: player.runs,
-                innings: player.innings,
-                notOuts: player.notOuts,
-                highest: player.highestScore,
-                average: value(player.battingAverage),
-                strikeRate: value(player.battingStrikeRate),
-                fours: player.fours,
-                sixes: player.sixes,
-              },
-            ]}
-          />
-        </Card>
-        <Card title="Bowling and fielding">
-          <Table
-            caption="Bowling and fielding statistics"
-            columns={[
-              { key: 'wickets', label: 'Wkts' },
-              { key: 'average', label: 'Avg' },
-              { key: 'economy', label: 'Econ' },
-              { key: 'strikeRate', label: 'SR' },
-              { key: 'best', label: 'Best' },
-              { key: 'maidens', label: 'Mdns' },
-              { key: 'catches', label: 'Ct' },
-              { key: 'stumpings', label: 'St' },
-              { key: 'runOuts', label: 'RO' },
-            ]}
-            rows={[
-              {
-                wickets: player.wickets,
-                average: value(player.bowlingAverage),
-                economy: value(player.economy),
-                strikeRate: value(player.bowlingStrikeRate),
-                best: `${player.bestBowlingWickets}/${player.bestBowlingRuns}`,
-                maidens: player.maidens,
-                catches: player.catches,
-                stumpings: player.stumpings,
-                runOuts: player.runOuts,
-              },
-            ]}
-          />
-        </Card>
-        <Card title="Tournament history">
-          <Table
-            caption="Historical tournament statistics"
-            columns={[
-              { key: 'tournament', label: 'Tournament' },
-              { key: 'team', label: 'Team' },
-              { key: 'runs', label: 'Runs' },
-              { key: 'wickets', label: 'Wickets' },
-            ]}
-            rows={data.history.map((row) => ({
-              tournament: (
-                <a href={`/tournaments/${encodeURIComponent(row.tournament.slug)}/standings`}>
-                  {row.tournament.name}
+      <section className="tp-hero">
+        <div className="tp-hero__inner">
+          <span className="pp-avatar" aria-hidden="true">
+            {initials(player.player.displayName).slice(0, 2)}
+          </span>
+          <div className="tp-hero__text">
+            <small>{data.tournament.name}</small>
+            <h1>{player.player.displayName}</h1>
+            <div className="tp-hero__chips">
+              {team ? (
+                <a className="th-tag pp-team" href={`${root}/teams/${team.id}`}>
+                  <TeamBadge name={team.name} size="xs" />
+                  {team.name}
                 </a>
-              ),
-              team: row.team?.name || '—',
-              runs: row.runs,
-              wickets: row.wickets,
-            }))}
-          />
-        </Card>
+              ) : null}
+              <span className="th-tag">{role}</span>
+              {player.playerOfMatchAwards ? (
+                <span className="th-tag pp-potm">
+                  🏅 {player.playerOfMatchAwards}× Player of the match
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <dl className="tp-hero__stats">
+            <div>
+              <dt>Runs</dt>
+              <dd>{player.runs}</dd>
+            </div>
+            <div>
+              <dt>Wickets</dt>
+              <dd>{player.wickets}</dd>
+            </div>
+            <div>
+              <dt>Catches</dt>
+              <dd>{player.catches}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <div className="tournament-content th-content">
+        <div className="pp-grid">
+          <section className="th-panel">
+            <header>
+              <h2>🏏 Batting</h2>
+            </header>
+            {batted ? (
+              <div className="pp-tiles">
+                <StatTile label="Runs" value={player.runs} accent />
+                <StatTile label="Highest" value={player.highestScore} />
+                <StatTile label="Average" value={fixed(player.battingAverage)} />
+                <StatTile label="Strike rate" value={fixed(player.battingStrikeRate)} />
+                <StatTile label="Innings" value={player.innings} />
+                <StatTile label="Not outs" value={player.notOuts} />
+                <StatTile label="Fours" value={player.fours} />
+                <StatTile label="Sixes" value={player.sixes} />
+              </div>
+            ) : (
+              <p className="th-empty">Has not batted in this tournament yet.</p>
+            )}
+          </section>
+          <section className="th-panel">
+            <header>
+              <h2>🎯 Bowling</h2>
+            </header>
+            {bowled ? (
+              <div className="pp-tiles">
+                <StatTile label="Wickets" value={player.wickets} accent />
+                <StatTile
+                  label="Best"
+                  value={`${player.bestBowlingWickets}/${player.bestBowlingRuns}`}
+                />
+                <StatTile label="Economy" value={fixed(player.economy)} />
+                <StatTile label="Average" value={fixed(player.bowlingAverage)} />
+                <StatTile label="Strike rate" value={fixed(player.bowlingStrikeRate)} />
+                <StatTile label="Maidens" value={player.maidens} />
+              </div>
+            ) : (
+              <p className="th-empty">Has not bowled in this tournament yet.</p>
+            )}
+          </section>
+          <section className="th-panel">
+            <header>
+              <h2>🧤 Fielding</h2>
+            </header>
+            {dismissals ? (
+              <div className="pp-tiles">
+                <StatTile label="Catches" value={player.catches} accent />
+                <StatTile label="Stumpings" value={player.stumpings} />
+                <StatTile label="Run outs" value={player.runOuts} />
+              </div>
+            ) : (
+              <p className="th-empty">No fielding dismissals yet.</p>
+            )}
+          </section>
+          <section className="th-panel">
+            <header>
+              <h2>Career on PlaySync</h2>
+            </header>
+            <div className="pp-tiles">
+              <StatTile label="Matches" value={data.career.matches} accent />
+              <StatTile label="Runs" value={data.career.runs} />
+              <StatTile label="Wickets" value={data.career.wickets} />
+              <StatTile label="Bat avg" value={fixed(data.career.battingAverage)} />
+              <StatTile label="Strike rate" value={fixed(data.career.strikeRate)} />
+              <StatTile label="Economy" value={fixed(data.career.economy)} />
+            </div>
+            {data.history.length ? (
+              <ul className="pp-history">
+                {data.history.map((row) => (
+                  <li key={row.tournamentId}>
+                    <a href={`/tournaments/${encodeURIComponent(row.tournament.slug)}/standings`}>
+                      <span>
+                        <strong>{row.tournament.name}</strong>
+                        <small>{row.team?.name || '—'}</small>
+                      </span>
+                      <b>
+                        {row.runs} r · {row.wickets} w
+                      </b>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        </div>
       </div>
     </PublicTournamentShell>
   );
