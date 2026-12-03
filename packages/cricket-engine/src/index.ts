@@ -34,6 +34,7 @@ export type CommandType =
   | 'RECORD_PENALTY_RUNS'
   | 'RECORD_WICKET'
   | 'END_OVER'
+  | 'SWAP_STRIKE'
   | 'CHANGE_BOWLER'
   | 'RETIRE_BATTER'
   | 'RESUME_BATTER'
@@ -248,7 +249,8 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
         i.overComplete = false;
       }
       const bowler = i.bowlers[i.bowler];
-      const batter = i.batters[i.striker];
+      const batterId = i.striker;
+      const batter = i.batters[batterId];
       const legal = wides === 0 && !noBall;
       const total = runs + wides + (noBall ? 1 : 0) + byes + legByes + penalty;
       i.score += total;
@@ -265,35 +267,55 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       batter.runs += runs;
       batter.fours += runs === 4 ? 1 : 0;
       batter.sixes += runs === 6 ? 1 : 0;
+      const legalLabel = byes ? `${byes}B` : legByes ? `${legByes}LB` : `${runs}`;
       if (legal) {
         i.legalBalls++;
         bowler.legalBalls++;
         batter.balls++;
-        i.lastOver.push(`${runs}${p.wicket ? 'W' : ''}`);
-      } else i.lastOver.push(noBall ? `${runs}NB` : `${wides}WD`);
+        i.lastOver.push(`${legalLabel}${p.wicket ? 'W' : ''}`);
+      } else
+        i.lastOver.push(
+          `${noBall ? `${runs + byes + legByes}NB` : `${wides}WD`}${p.wicket ? 'W' : ''}`,
+        );
       if (i.currentPartnership) {
         i.currentPartnership.runs += total;
         if (legal) i.currentPartnership.balls++;
       }
+      // Runs the batters actually ran decide the strike: off the bat, byes, leg byes and any
+      // runs taken on top of a wide.
+      const ran = runs + byes + legByes + Math.max(0, wides - 1);
+      if (ran % 2 === 1) rotate(i);
       if (p.wicket) {
         const kind = text(p.wicket, 'wicket') as WicketKind;
-        batter.out = true;
+        // A run-out can dismiss either batter; after the runs are taken the dismissed batter
+        // is whoever was at the named end, so look them up by id.
+        const outId =
+          kind === 'RUN_OUT' && typeof p.outBatter === 'string' && i.batters[p.outBatter]
+            ? p.outBatter
+            : batterId;
+        i.batters[outId].out = true;
         i.wickets++;
         bowler.wickets +=
           kind === 'RUN_OUT' || kind === 'RETIRED_OUT' || kind === 'TIMED_OUT' ? 0 : 1;
         i.fallOfWickets.push({
           wicket: i.wickets,
           score: i.score,
-          batter: i.striker,
+          batter: outId,
           ball: i.legalBalls,
         });
         if (i.currentPartnership) {
           i.partnerships.push(i.currentPartnership);
           i.currentPartnership = undefined;
         }
-        i.striker = undefined;
+        // Except for a run-out, the incoming batter takes strike.
+        if (kind === 'RUN_OUT') {
+          if (i.striker === outId) i.striker = undefined;
+          else if (i.nonStriker === outId) i.nonStriker = undefined;
+        } else {
+          if (i.nonStriker === outId) i.nonStriker = i.striker;
+          i.striker = undefined;
+        }
       }
-      if (runs % 2 === 1) rotate(i);
       if (legal && i.legalBalls % next.settings.ballsPerOver === 0) {
         if (bowler.currentOverRuns === 0) bowler.maidens++;
         bowler.currentOverRuns = 0;
@@ -314,6 +336,9 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       rotate(i);
       break;
     }
+    case 'SWAP_STRIKE':
+      rotate(current(next));
+      break;
     case 'RETIRE_BATTER': {
       const i = current(next);
       const batter = text(p.batter, 'batter');

@@ -1075,8 +1075,17 @@ export function PublicTournamentShell({
 
 export function ScorerShell({
   matchLabel,
+  status,
+  navigation = true,
   children,
-}: Readonly<{ matchLabel: string; children: ReactNode }>) {
+}: Readonly<{
+  matchLabel: string;
+  /** Replaces the default "Online" badge, e.g. with a live sync indicator. */
+  status?: ReactNode;
+  /** Set to false when the page brings its own in-page navigation. */
+  navigation?: boolean;
+  children: ReactNode;
+}>) {
   const items: NavItem[] = [
     { label: 'Score', href: '#score', icon: '●', active: true },
     { label: 'Timeline', href: '#timeline', icon: '≡' },
@@ -1084,16 +1093,16 @@ export function ScorerShell({
     { label: 'More', href: '#more', icon: '•••' },
   ];
   return (
-    <div className="ps-scorer-shell">
+    <div className={cx('ps-scorer-shell', !navigation && 'ps-scorer-shell--plain')}>
       <header>
         <div>
           <span>Scorer console</span>
           <h1>{matchLabel}</h1>
         </div>
-        <Badge tone="success">Online</Badge>
+        {status ?? <Badge tone="success">Online</Badge>}
       </header>
       <main>{children}</main>
-      <MobileBottomNavigation items={items} />
+      {navigation ? <MobileBottomNavigation items={items} /> : null}
     </div>
   );
 }

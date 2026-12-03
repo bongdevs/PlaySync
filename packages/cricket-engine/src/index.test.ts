@@ -90,6 +90,42 @@ describe('cricket event sourced engine', () => {
     state = delivery(state, { runs: 2 });
     expect(project(state).lastOver).toEqual(['2']);
   });
+  it('changes strike on odd byes, leg byes and runs taken off a wide', () => {
+    let state = setup();
+    state = delivery(state, { byes: 1 });
+    expect(project(state).striker).toBe('b2');
+    state = delivery(state, { legByes: 3 });
+    expect(project(state).striker).toBe('b1');
+    state = delivery(state, { wides: 2 });
+    expect(project(state).striker).toBe('b2');
+    state = delivery(state, { wides: 1 });
+    expect(project(state).striker).toBe('b2');
+    expect(project(state).lastOver).toEqual(['1B', '3LB', '2WD', '1WD']);
+  });
+  it('swaps strike on request', () => {
+    let state = setup();
+    state = run(state, 'SWAP_STRIKE');
+    expect(project(state)).toMatchObject({ striker: 'b2', nonStriker: 'b1' });
+  });
+  it('runs out the non-striker and keeps the striker on strike', () => {
+    let state = setup();
+    state = delivery(state, { runs: 0, wicket: 'RUN_OUT', outBatter: 'b2', fielder: 'f1' });
+    const view = project(state);
+    expect(view.batters.b2?.out).toBe(true);
+    expect(view.batters.b1?.out).toBe(false);
+    expect(view.striker).toBe('b1');
+    expect(view.nonStriker).toBeUndefined();
+    expect(view.bowlers.w1?.wickets).toBe(0);
+    state = run(state, 'RESUME_BATTER', { batter: 'b3' });
+    expect(project(state)).toMatchObject({ striker: 'b1', nonStriker: 'b3' });
+  });
+  it('puts the incoming batter on strike after a catch even if the batters crossed', () => {
+    let state = setup();
+    state = delivery(state, { runs: 1, wicket: 'CAUGHT' });
+    expect(project(state)).toMatchObject({ striker: undefined, nonStriker: 'b2' });
+    state = run(state, 'RESUME_BATTER', { batter: 'b3' });
+    expect(project(state)).toMatchObject({ striker: 'b3', nonStriker: 'b2' });
+  });
   it('ends an innings at maximum legal balls and exposes run rate', () => {
     let state = setup();
     for (let n = 0; n < 12; n += 1) state = delivery(state, { runs: 1 });
