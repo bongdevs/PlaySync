@@ -26,7 +26,25 @@ function cx(...values: Array<string | false | null | undefined>) {
 export function PlaySyncMark({ compact = false }: Readonly<{ compact?: boolean }>) {
   return (
     <span className={cx('ps-mark', compact && 'ps-mark--compact')} aria-hidden="true">
-      <span>P</span>
+      {/* A play button inside two sync arrows: start the match, every screen follows. */}
+      <svg viewBox="0 0 48 48" focusable="false">
+        <rect width="48" height="48" rx="12" fill="#0F3D2E" />
+        <g fill="none" stroke="#F5F7F2" strokeWidth="3" strokeLinecap="round">
+          <path d="M10.8 19.2A14 14 0 0 1 35.4 15.8" />
+          <path d="M37.2 28.8A14 14 0 0 1 12.6 32.2" />
+        </g>
+        <g fill="#F5F7F2">
+          <path d="M38.6 17.6 L36.9 11.6 L32.4 16.6 Z" />
+          <path d="M9.4 30.4 L11.1 36.4 L15.6 31.4 Z" />
+        </g>
+        <path
+          d="M20 16.6 L32.6 24 L20 31.4 Z"
+          fill="#F2B33D"
+          stroke="#F2B33D"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }

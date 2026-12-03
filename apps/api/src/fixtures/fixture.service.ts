@@ -710,6 +710,133 @@ export class FixtureService {
     }));
   }
 
+  /**
+   * Everything the public home page shows across tournaments: what is live, what is next,
+   * what just finished and which tournaments are running. Only PUBLIC tournaments and
+   * matches are listed (unlisted ones stay reachable by link only).
+   */
+  async publicHome() {
+    const now = new Date();
+    const tournamentWhere: Prisma.TournamentWhereInput = {
+      deletedAt: null,
+      visibility: 'PUBLIC',
+      status: { in: ['REGISTRATION', 'SCHEDULED', 'ACTIVE', 'COMPLETED'] },
+    };
+    const matchSelect = {
+      id: true,
+      code: true,
+      name: true,
+      roundLabel: true,
+      scheduledAt: true,
+      startedAt: true,
+      endedAt: true,
+      status: true,
+      venue: { select: { name: true, city: true } },
+      tournament: {
+        select: { name: true, slug: true, sport: { select: { code: true, name: true } } },
+      },
+      participants: {
+        where: { deletedAt: null },
+        select: {
+          side: true,
+          slotLabel: true,
+          team: { select: { id: true, name: true, shortName: true, primaryColor: true } },
+        },
+        orderBy: { displayOrder: 'asc' as const },
+      },
+      snapshots: {
+        orderBy: { sequence: 'desc' as const },
+        take: 1,
+        select: { state: true },
+      },
+    } satisfies Prisma.MatchSelect;
+    const publicMatch: Prisma.MatchWhereInput = {
+      deletedAt: null,
+      visibility: 'PUBLIC',
+      tournament: tournamentWhere,
+    };
+    const [live, upcoming, results, tournaments] = await Promise.all([
+      this.database.match.findMany({
+        where: { ...publicMatch, status: { in: ['LIVE', 'PAUSED'] } },
+        select: matchSelect,
+        orderBy: [{ startedAt: 'desc' }],
+        take: 12,
+      }),
+      this.database.match.findMany({
+        where: {
+          ...publicMatch,
+          status: { in: ['SCHEDULED', 'READY'] },
+          OR: [
+            { scheduledAt: { gte: new Date(now.getTime() - 6 * 3_600_000) } },
+            { scheduledAt: null },
+          ],
+        },
+        select: matchSelect,
+        orderBy: [{ scheduledAt: { sort: 'asc', nulls: 'last' } }],
+        take: 8,
+      }),
+      this.database.match.findMany({
+        where: { ...publicMatch, status: { in: ['COMPLETED', 'FINAL'] } },
+        select: matchSelect,
+        orderBy: [{ endedAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }],
+        take: 8,
+      }),
+      this.database.tournament.findMany({
+        where: tournamentWhere,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          status: true,
+          city: true,
+          startsAt: true,
+          endsAt: true,
+          sport: { select: { code: true, name: true } },
+          _count: {
+            select: {
+              teamRegistrations: true,
+              matches: { where: { deletedAt: null, visibility: 'PUBLIC' } },
+            },
+          },
+        },
+        orderBy: [{ startsAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+        take: 24,
+      }),
+    ]);
+    const shape = ({ snapshots, ...match }: (typeof live)[number]) => {
+      const state = record(snapshots[0]?.state);
+      return {
+        ...match,
+        sport: match.tournament.sport.code.toLowerCase(),
+        phase: typeof state.phase === 'string' ? state.phase : null,
+        scoreline: this.publicScoreline(match, snapshots[0]?.state, null),
+      };
+    };
+    const liveCount = new Map<string, number>();
+    for (const match of live)
+      liveCount.set(match.tournament.slug, (liveCount.get(match.tournament.slug) ?? 0) + 1);
+    // Running tournaments first, then those about to start, then finished ones.
+    const rank: Record<string, number> = { ACTIVE: 0, SCHEDULED: 1, REGISTRATION: 2, COMPLETED: 3 };
+    return {
+      generatedAt: now.toISOString(),
+      live: live.map(shape),
+      upcoming: upcoming.map(shape),
+      results: results.map(shape),
+      tournaments: tournaments
+        .map(({ _count, sport, ...tournament }) => ({
+          ...tournament,
+          sport: sport.code.toLowerCase(),
+          sportName: sport.name,
+          teams: _count.teamRegistrations,
+          matches: _count.matches,
+          liveMatches: liveCount.get(tournament.slug) ?? 0,
+        }))
+        .sort(
+          (a, b) => b.liveMatches - a.liveMatches || (rank[a.status] ?? 9) - (rank[b.status] ?? 9),
+        ),
+    };
+  }
+
   /** Compact per-side scores and a one-line result for public match cards. */
   private publicScoreline(
     match: {

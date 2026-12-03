@@ -184,3 +184,12 @@ export class PublicFixtureController {
     return this.fixtureService.publicFixtures(slug);
   }
 }
+
+@Controller('public')
+export class PublicHomeController {
+  constructor(private readonly fixtureService: FixtureService) {}
+  /** Live, upcoming and recent matches plus running tournaments, for the public home page. */
+  @Get('home') home() {
+    return this.fixtureService.publicHome();
+  }
+}

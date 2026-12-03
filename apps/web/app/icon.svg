@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
   <title id="title">PlaySync</title>
-  <defs>
-    <linearGradient id="court" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0EA5A5"/>
-      <stop offset="1" stop-color="#6D5DFB"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="#0B1414"/>
-  <path d="M130 104h133c84 0 137 43 137 119 0 79-56 124-145 124h-45v61h-80V104zm80 72v100h48c39 0 61-18 61-52 0-32-22-48-61-48h-48z" fill="url(#court)"/>
-  <circle cx="375" cy="377" r="31" fill="#FF6F61"/>
+  <rect width="48" height="48" rx="12" fill="#0F3D2E"/>
+  <g fill="none" stroke="#F5F7F2" stroke-width="3" stroke-linecap="round">
+    <path d="M10.8 19.2A14 14 0 0 1 35.4 15.8"/>
+    <path d="M37.2 28.8A14 14 0 0 1 12.6 32.2"/>
+  </g>
+  <g fill="#F5F7F2">
+    <path d="M38.6 17.6 L36.9 11.6 L32.4 16.6 Z"/>
+    <path d="M9.4 30.4 L11.1 36.4 L15.6 31.4 Z"/>
+  </g>
+  <path d="M20 16.6 L32.6 24 L20 31.4 Z" fill="#F2B33D" stroke="#F2B33D" stroke-width="2.4" stroke-linejoin="round"/>
 </svg>
