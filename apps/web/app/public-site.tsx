@@ -2,6 +2,31 @@
 
 import { PlaySyncMark } from '@playsync/ui';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { apiRequest } from './lib/api-client';
+
+// Remembered for the whole visit so moving between public pages does not flash "Sign in".
+let signedInCache: boolean | undefined;
+
+/** Whether the visitor has a PlaySync session; undefined while it is being checked. */
+function useSignedIn(apiUrl: string | undefined) {
+  const [signedIn, setSignedIn] = useState(signedInCache);
+  useEffect(() => {
+    if (!apiUrl || signedInCache !== undefined) return;
+    let active = true;
+    void apiRequest(apiUrl, '/auth/me')
+      .then(() => true)
+      .catch(() => false)
+      .then((value) => {
+        signedInCache = value;
+        if (active) setSignedIn(value);
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiUrl]);
+  return signedIn;
+}
 
 export type Team = {
   id: string;
@@ -227,12 +252,16 @@ export const sportLabel: Record<SportFilter, string> = {
 
 /** Top bar shared by the public home and live pages. */
 export function SiteHeader({
+  apiUrl,
   liveCount,
   current,
 }: {
+  /** Lets the header check whether the visitor is signed in. */
+  apiUrl?: string | undefined;
   liveCount?: number | undefined;
   current?: 'home' | 'live' | 'players';
 }) {
+  const signedIn = useSignedIn(apiUrl);
   return (
     <header className="hp-header">
       <Link href="/" className="hp-brand" aria-label="PlaySync home">
@@ -257,12 +286,30 @@ export function SiteHeader({
         </Link>
       </nav>
       <div className="hp-header__actions">
-        <Link href="/auth" className="hp-link">
-          Sign in
-        </Link>
-        <a href="/dashboard" className="hp-btn hp-btn--amber">
-          Run a tournament
-        </a>
+        {signedIn ? (
+          <>
+            <a href="/dashboard/player-profile" className="hp-link">
+              My player profile
+            </a>
+            <a href="/dashboard" className="hp-btn hp-btn--amber">
+              Dashboard
+            </a>
+          </>
+        ) : (
+          <>
+            {/* Hidden while the session check runs so it never flashes for signed-in visitors. */}
+            <Link
+              href="/auth"
+              className="hp-link"
+              style={signedIn === undefined && apiUrl ? { visibility: 'hidden' } : undefined}
+            >
+              Sign in
+            </Link>
+            <a href="/dashboard" className="hp-btn hp-btn--amber">
+              Run a tournament
+            </a>
+          </>
+        )}
       </div>
     </header>
   );

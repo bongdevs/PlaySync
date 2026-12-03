@@ -104,7 +104,7 @@ export function LiveClient({ apiUrl }: { apiUrl: string }) {
 
   return (
     <div className="hp">
-      <SiteHeader liveCount={data?.live.length} current="live" />
+      <SiteHeader apiUrl={apiUrl} liveCount={data?.live.length} current="live" />
 
       <section className="lw-hero">
         <h1>Live now</h1>

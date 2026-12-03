@@ -306,7 +306,7 @@ export function PlayerProfileClient({ apiUrl, code }: { apiUrl: string; code: st
   if (!data)
     return (
       <div className="hp">
-        <SiteHeader current="players" />
+        <SiteHeader apiUrl={apiUrl} current="players" />
         <main className="hp-main pl-main">
           {error ? (
             <div className="lw-empty">
@@ -346,7 +346,7 @@ export function PlayerProfileClient({ apiUrl, code }: { apiUrl: string; code: st
 
   return (
     <div className="hp">
-      <SiteHeader current="players" />
+      <SiteHeader apiUrl={apiUrl} current="players" />
 
       <section className="pp-hero">
         <div className="pp-hero__inner">

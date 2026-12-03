@@ -65,7 +65,7 @@ export function HomeClient({ apiUrl }: { apiUrl: string }) {
 
   return (
     <div className="hp">
-      <SiteHeader liveCount={data?.live.length} current="home" />
+      <SiteHeader apiUrl={apiUrl} liveCount={data?.live.length} current="home" />
 
       <section className="hp-hero">
         <div className="hp-hero__copy">

@@ -95,7 +95,7 @@ export function PlayersClient({ apiUrl }: { apiUrl: string }) {
 
   return (
     <div className="hp">
-      <SiteHeader current="players" />
+      <SiteHeader apiUrl={apiUrl} current="players" />
 
       <section className="lw-hero pl-hero">
         <h1>Players</h1>
