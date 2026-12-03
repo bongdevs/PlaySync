@@ -10,6 +10,7 @@ export default async function TournamentDetailPage({
   return (
     <TournamentOverviewClient
       apiUrl={getFrontendConfig('web').apiUrl}
+      scorerUrl={getFrontendConfig('scorer').appUrl}
       tournamentId={tournamentId}
     />
   );

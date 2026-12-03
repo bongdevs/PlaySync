@@ -3251,3 +3251,228 @@
 .lv-team__trophy {
   font-size: 1rem;
 }
+
+/* ---- Tournament overview: stats, match center, getting started ---- */
+.ov-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-5);
+  margin: var(--ps-space-4) 0 0;
+}
+
+.ov-stats div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.ov-stats dt {
+  color: #8da6a6;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ov-stats dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-grid {
+  display: grid;
+  gap: var(--ps-space-5);
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .ov-grid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(20rem, 1fr);
+  }
+}
+
+.ov-card {
+  box-shadow: 0 14px 35px rgb(11 26 26 / 7%);
+}
+
+.ov-groups {
+  display: grid;
+  gap: var(--ps-space-5);
+}
+
+.ov-groups h3 {
+  display: flex;
+  gap: var(--ps-space-2);
+  align-items: center;
+  margin: 0 0 var(--ps-space-2);
+  color: var(--ps-text-muted);
+  font-size: 0.75rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ov-groups h3 small {
+  padding: 0 0.45rem;
+  color: white;
+  background: #d97706;
+  border-radius: 999px;
+  font-size: 0.7rem;
+}
+
+.ov-matches {
+  display: grid;
+  gap: var(--ps-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-match {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--ps-space-3) var(--ps-space-4);
+  background: var(--ps-surface-muted, rgb(11 26 26 / 3%));
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.ov-match__info {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.ov-match__code {
+  display: flex;
+  gap: var(--ps-space-2);
+  align-items: center;
+  color: var(--ps-text-muted);
+  font-family: var(--ps-font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.ov-match__info strong {
+  font-size: 1rem;
+}
+
+.ov-match__info strong span {
+  color: var(--ps-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ov-match__info small {
+  color: var(--ps-text-muted);
+}
+
+.ov-match__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+}
+
+.ov-more {
+  justify-self: start;
+  color: var(--ps-brand);
+  font-weight: 800;
+}
+
+.ov-empty {
+  display: grid;
+  gap: var(--ps-space-2);
+  justify-items: start;
+  padding: var(--ps-space-4);
+  background: var(--ps-surface-muted, rgb(11 26 26 / 3%));
+  border: 1px dashed var(--ps-border);
+  border-radius: var(--ps-radius-md);
+}
+
+.ov-empty p {
+  margin: 0;
+  color: var(--ps-text-muted);
+}
+
+.ov-progress {
+  height: 0.45rem;
+  margin-bottom: var(--ps-space-4);
+  overflow: hidden;
+  background: rgb(11 26 26 / 8%);
+  border-radius: 999px;
+}
+
+.ov-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ps-brand), #6d5dfb);
+  border-radius: inherit;
+  transition: width 0.4s ease;
+}
+
+.ov-steps {
+  display: grid;
+  gap: var(--ps-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ps-space-3);
+  align-items: center;
+  padding: var(--ps-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ps-radius-md);
+}
+
+.ov-step > div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.ov-step small {
+  color: var(--ps-text-muted);
+}
+
+.ov-step > .ps-button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.ov-step__mark {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  color: var(--ps-text-muted);
+  background: rgb(11 26 26 / 6%);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.ov-step.is-done strong {
+  color: var(--ps-text-muted);
+}
+
+.ov-step.is-done .ov-step__mark {
+  color: white;
+  background: #12a26f;
+}
+
+.ov-step.is-next {
+  background: rgb(14 165 165 / 7%);
+  border-color: rgb(14 165 165 / 35%);
+}
+
+.ov-step.is-next .ov-step__mark {
+  color: white;
+  background: var(--ps-brand);
+}

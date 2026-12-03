@@ -25,7 +25,7 @@ type MatchParticipant = {
   teamId: string;
   team: { id: string; name: string; shortName: string };
 };
-type MatchRecord = { id: string; participants: MatchParticipant[] };
+type MatchRecord = { id: string; status?: string; participants: MatchParticipant[] };
 type RosterEntry = {
   teamId: string;
   player: { id: string; displayName: string; playingRoles: string[] };
@@ -353,6 +353,8 @@ function CricketScorerClient({
     state?.currentInnings === undefined ? undefined : innings[state.currentInnings];
   const matchStarted = Boolean(state && state.status !== 'CREATED');
   const matchFinished = state?.status === 'COMPLETED' || state?.status === 'ABANDONED';
+  /** The organizer confirmed the result: scoring and the player of the match are locked. */
+  const resultFinal = match?.status === 'FINAL';
   const firstInningsOver = innings.length === 1 && Boolean(current?.ended);
   const canCompleteMatch =
     state?.status === 'LIVE' && innings.length === 2 && Boolean(current?.ended);
@@ -1124,7 +1126,15 @@ function CricketScorerClient({
   ) : null;
 
   const finishedPanel = matchFinished ? (
-    <Panel tone="success" title="Match complete" subtitle="The result is published.">
+    <Panel
+      tone="success"
+      title="Match complete"
+      subtitle={
+        resultFinal
+          ? 'The organizer confirmed the result. It can no longer be changed here.'
+          : 'The result is published.'
+      }
+    >
       <p className="cs-result">{state?.status === 'ABANDONED' ? 'Match abandoned' : resultText}</p>
       {state?.status === 'COMPLETED' ? (
         <>
@@ -1133,15 +1143,19 @@ function CricketScorerClient({
               🏅 Player of the match: <strong>{nameOf(recordedPotm)}</strong>
             </p>
           ) : null}
-          {potmPicker}
-          <div className="cs-cta">
-            <Button
-              disabled={potmSelected === recordedPotm}
-              onClick={() => void savePlayerOfMatch()}
-            >
-              {recordedPotm ? 'Update player of the match' : 'Save player of the match'}
-            </Button>
-          </div>
+          {resultFinal ? null : (
+            <>
+              {potmPicker}
+              <div className="cs-cta">
+                <Button
+                  disabled={potmSelected === recordedPotm}
+                  onClick={() => void savePlayerOfMatch()}
+                >
+                  {recordedPotm ? 'Update player of the match' : 'Save player of the match'}
+                </Button>
+              </div>
+            </>
+          )}
         </>
       ) : null}
     </Panel>
