@@ -1072,81 +1072,87 @@ function CricketScorerClient({
               title={`${teamName(entry.batting)} · ${index === 0 ? '1st' : '2nd'} innings`}
               subtitle={`${entry.score}/${entry.wickets} (${oversOf(entry.legalBalls, per)} ov)`}
             >
-              <table className="cs-table">
-                <thead>
-                  <tr>
-                    <th>Batter</th>
-                    <th>R</th>
-                    <th>B</th>
-                    <th>4s</th>
-                    <th>6s</th>
-                    <th>SR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(entry.batters).map(([id, stats]) => (
-                    <tr key={id}>
-                      <th scope="row">
-                        {nameOf(id)}
-                        <small className="cs-dismissal">
-                          {stats.out
-                            ? (dismissals.get(`${index + 1}:${id}`) ?? 'out')
-                            : id === entry.striker || id === entry.nonStriker
-                              ? entry.ended
-                                ? 'not out'
-                                : 'batting'
-                              : 'retired'}
-                        </small>
-                      </th>
-                      <td>
-                        <b>{stats.runs}</b>
-                      </td>
-                      <td>{stats.balls}</td>
-                      <td>{stats.fours}</td>
-                      <td>{stats.sixes}</td>
-                      <td>{strikeRate(stats.runs, stats.balls)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="cs-extras">
-                Extras {extras} (wd {entry.extras.wides}, nb {entry.extras.noBalls}, b{' '}
-                {entry.extras.byes}, lb {entry.extras.legByes})
-                {entry.fallOfWickets.length
-                  ? ` · FoW: ${entry.fallOfWickets
-                      .map(
-                        (fall) =>
-                          `${fall.score}-${fall.wicket} (${nameOf(fall.batter)}, ${oversOf(fall.ball, per)})`,
-                      )
-                      .join(', ')}`
-                  : ''}
-              </p>
-              <table className="cs-table">
-                <thead>
-                  <tr>
-                    <th>Bowler</th>
-                    <th>O</th>
-                    <th>M</th>
-                    <th>R</th>
-                    <th>W</th>
-                    <th>Econ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(entry.bowlers).map(([id, stats]) => (
-                    <tr key={id}>
-                      <th scope="row">{nameOf(id)}</th>
-                      <td>{oversOf(stats.legalBalls, per)}</td>
-                      <td>{stats.maidens}</td>
-                      <td>{stats.runs}</td>
-                      <td>
-                        <b>{stats.wickets}</b>
-                      </td>
-                      <td>{economy(stats.runs, stats.legalBalls, per)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="cs-scorecard">
+                <div className="cs-scorecard__col">
+                  <table className="cs-table">
+                    <thead>
+                      <tr>
+                        <th>Batter</th>
+                        <th>R</th>
+                        <th>B</th>
+                        <th>4s</th>
+                        <th>6s</th>
+                        <th>SR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(entry.batters).map(([id, stats]) => (
+                        <tr key={id}>
+                          <th scope="row">
+                            {nameOf(id)}
+                            <small className="cs-dismissal">
+                              {stats.out
+                                ? (dismissals.get(`${index + 1}:${id}`) ?? 'out')
+                                : id === entry.striker || id === entry.nonStriker
+                                  ? entry.ended
+                                    ? 'not out'
+                                    : 'batting'
+                                  : 'retired'}
+                            </small>
+                          </th>
+                          <td>
+                            <b>{stats.runs}</b>
+                          </td>
+                          <td>{stats.balls}</td>
+                          <td>{stats.fours}</td>
+                          <td>{stats.sixes}</td>
+                          <td>{strikeRate(stats.runs, stats.balls)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="cs-extras">
+                    Extras {extras} (wd {entry.extras.wides}, nb {entry.extras.noBalls}, b{' '}
+                    {entry.extras.byes}, lb {entry.extras.legByes})
+                    {entry.fallOfWickets.length
+                      ? ` · FoW: ${entry.fallOfWickets
+                          .map(
+                            (fall) =>
+                              `${fall.score}-${fall.wicket} (${nameOf(fall.batter)}, ${oversOf(fall.ball, per)})`,
+                          )
+                          .join(', ')}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="cs-scorecard__col">
+                  <table className="cs-table">
+                    <thead>
+                      <tr>
+                        <th>Bowler</th>
+                        <th>O</th>
+                        <th>M</th>
+                        <th>R</th>
+                        <th>W</th>
+                        <th>Econ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(entry.bowlers).map(([id, stats]) => (
+                        <tr key={id}>
+                          <th scope="row">{nameOf(id)}</th>
+                          <td>{oversOf(stats.legalBalls, per)}</td>
+                          <td>{stats.maidens}</td>
+                          <td>{stats.runs}</td>
+                          <td>
+                            <b>{stats.wickets}</b>
+                          </td>
+                          <td>{economy(stats.runs, stats.legalBalls, per)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </Panel>
           );
         })

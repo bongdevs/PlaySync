@@ -3385,3 +3385,28 @@ body {
     font-size: 0.5rem;
   }
 }
+
+/* Scorecard: batting and bowling side by side on wide screens. */
+.cs-scorecard {
+  display: grid;
+  gap: var(--ps-space-4);
+}
+
+.cs-scorecard__col {
+  display: grid;
+  gap: var(--ps-space-2);
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 60rem) {
+  .cs-scorecard {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: var(--ps-space-6);
+  }
+
+  .cs-scorecard__col + .cs-scorecard__col {
+    padding-left: var(--ps-space-6);
+    border-left: 1px solid var(--ps-border);
+  }
+}
