@@ -672,7 +672,7 @@ export class FixtureService {
       select: { id: true, name: true, slug: true },
     });
     if (!tournament) throw this.notFound();
-    return this.database.match.findMany({
+    const matches = await this.database.match.findMany({
       where: {
         tournamentId: tournament.id,
         deletedAt: null,
@@ -691,13 +691,93 @@ export class FixtureService {
           select: {
             side: true,
             slotLabel: true,
-            team: { select: { name: true, shortName: true } },
+            team: { select: { id: true, name: true, shortName: true, primaryColor: true } },
           },
           orderBy: { displayOrder: 'asc' },
         },
+        snapshots: { orderBy: { sequence: 'desc' }, take: 1, select: { state: true } },
+        cricketResult: { select: { playerOfMatch: { select: { displayName: true } } } },
       },
       orderBy: [{ scheduledAt: 'asc' }, { code: 'asc' }],
     });
+    return matches.map(({ snapshots, cricketResult, ...match }) => ({
+      ...match,
+      scoreline: this.publicScoreline(
+        match,
+        snapshots[0]?.state,
+        cricketResult?.playerOfMatch?.displayName ?? null,
+      ),
+    }));
+  }
+
+  /** Compact per-side scores and a one-line result for public match cards. */
+  private publicScoreline(
+    match: {
+      status: string;
+      participants: Array<{
+        side: string;
+        slotLabel: string | null;
+        team: { name: string; shortName: string | null } | null;
+      }>;
+    },
+    snapshot: unknown,
+    playerOfMatch: string | null,
+  ) {
+    if (!['LIVE', 'PAUSED', 'COMPLETED', 'FINAL'].includes(match.status)) return null;
+    const state = record(snapshot);
+    const nameOf = (side: 'HOME' | 'AWAY') => {
+      const entry = match.participants.find((participant) => participant.side === side);
+      return entry?.team?.shortName || entry?.team?.name || entry?.slotLabel || side;
+    };
+    const scoreline = {
+      home: null as string | null,
+      away: null as string | null,
+      homeDetail: null as string | null,
+      awayDetail: null as string | null,
+      winner: null as 'HOME' | 'AWAY' | null,
+      batting: null as 'HOME' | 'AWAY' | null,
+      note: null as string | null,
+      playerOfMatch,
+    };
+    const result = record(state.result);
+    const football = record(state.score);
+    if (typeof football.HOME === 'number' && typeof football.AWAY === 'number') {
+      scoreline.home = String(football.HOME);
+      scoreline.away = String(football.AWAY);
+      if (result.winner === 'HOME' || result.winner === 'AWAY') {
+        scoreline.winner = result.winner;
+        scoreline.note = `${nameOf(result.winner)} won`;
+      } else if (result.draw === true) scoreline.note = 'Match drawn';
+      return scoreline;
+    }
+    const innings = Array.isArray(state.innings) ? state.innings.map(record) : [];
+    for (const [index, entry] of innings.entries()) {
+      const side = entry.batting === 'B' ? 'AWAY' : 'HOME';
+      const runs = typeof entry.score === 'number' ? entry.score : 0;
+      const wickets = typeof entry.wickets === 'number' ? entry.wickets : 0;
+      const overs = typeof entry.overs === 'string' ? entry.overs : null;
+      if (side === 'HOME') {
+        scoreline.home = `${runs}/${wickets}`;
+        scoreline.homeDetail = overs ? `${overs} ov` : null;
+      } else {
+        scoreline.away = `${runs}/${wickets}`;
+        scoreline.awayDetail = overs ? `${overs} ov` : null;
+      }
+      if (index === innings.length - 1 && entry.ended !== true) scoreline.batting = side;
+    }
+    if (result.winner === 'A' || result.winner === 'B') {
+      scoreline.winner = result.winner === 'B' ? 'AWAY' : 'HOME';
+      scoreline.note = `${nameOf(scoreline.winner)} won${
+        typeof result.margin === 'string' && result.margin ? ` by ${result.margin}` : ''
+      }`;
+    } else if (result.tie === true) scoreline.note = 'Match tied';
+    else if (result.noResult === true) scoreline.note = 'No result';
+    else if (innings.length === 2 && typeof state.target === 'number' && scoreline.batting) {
+      const chasing = innings[1];
+      const need = state.target - (typeof chasing?.score === 'number' ? chasing.score : 0);
+      scoreline.note = `${nameOf(scoreline.batting)} need ${Math.max(0, need)} to win`;
+    } else if (innings.length === 1 && innings[0]?.ended === true) scoreline.note = 'Innings break';
+    return scoreline;
   }
 
   private async requiredMatch(organizationId: string, tournamentId: string, matchId: string) {
