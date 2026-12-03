@@ -129,6 +129,8 @@ function CricketScorerClient({
   const [rules, setRules] = useState<unknown>(undefined);
   const [tab, setTab] = useState<Tab>('score');
   const [sheet, setSheet] = useState<Sheet>(null);
+  /** Innings shown on the scorecard and ball-by-ball tabs; null follows the live innings. */
+  const [inningsTab, setInningsTab] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   // Innings setup choices.
   const [tossWinner, setTossWinner] = useState<TeamSide | ''>('');
@@ -412,6 +414,10 @@ function CricketScorerClient({
     setOpeners([]);
     setOpeningBowler('');
   }, [inningsKey]);
+  // A new innings brings both tabs back to the live innings.
+  useEffect(() => {
+    setInningsTab(null);
+  }, [innings.length]);
 
   async function submit(payload: Record<string, unknown>, eventType = 'RECORD_DELIVERY') {
     if (busy || !matchId) return;
@@ -1056,10 +1062,38 @@ function CricketScorerClient({
     </Panel>
   ) : null;
 
+  const shownInnings = Math.min(inningsTab ?? innings.length, Math.max(1, innings.length));
+  const inningsSwitcher = (
+    <div className="cs-innings-tabs" role="tablist" aria-label="Innings">
+      {[0, 1].map((index) => {
+        const entry = innings[index];
+        return (
+          <button
+            key={index}
+            type="button"
+            role="tab"
+            aria-selected={shownInnings === index + 1}
+            disabled={!entry}
+            onClick={() => setInningsTab(index + 1)}
+          >
+            <span>{index === 0 ? '1st innings' : '2nd innings'}</span>
+            <small>
+              {entry
+                ? `${teamShort(entry.batting)} ${entry.score}/${entry.wickets} (${oversOf(entry.legalBalls, per)})${!entry.ended && !matchFinished ? ' · live' : ''}`
+                : 'Yet to start'}
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   const scorecard = (
     <div className="cs-stack">
+      {innings.length ? inningsSwitcher : null}
       {innings.length ? (
         innings.map((entry, index) => {
+          if (index !== shownInnings - 1) return null;
           const extras =
             entry.extras.wides +
             entry.extras.noBalls +
@@ -1163,7 +1197,13 @@ function CricketScorerClient({
   );
 
   const groupedBalls = useMemo(() => {
-    const groups: Array<{ key: string; title: string; runs: number; items: typeof balls }> = [];
+    const groups: Array<{
+      key: string;
+      innings: number;
+      title: string;
+      runs: number;
+      items: typeof balls;
+    }> = [];
     for (const entry of balls) {
       const overNumber = Number(entry.over.split('.')[0]) + 1;
       const key = `${entry.innings}-${overNumber}`;
@@ -1171,7 +1211,8 @@ function CricketScorerClient({
       if (!group) {
         group = {
           key,
-          title: `Innings ${entry.innings} · Over ${overNumber}`,
+          innings: entry.innings,
+          title: `Over ${overNumber}`,
           runs: 0,
           items: [],
         };
@@ -1183,10 +1224,12 @@ function CricketScorerClient({
     return groups;
   }, [balls]);
 
+  const shownGroups = groupedBalls.filter((group) => group.innings === shownInnings);
   const timeline = (
     <div className="cs-stack">
-      {groupedBalls.length ? (
-        groupedBalls.map((group) => (
+      {innings.length ? inningsSwitcher : null}
+      {shownGroups.length ? (
+        shownGroups.map((group) => (
           <Panel key={group.key} title={group.title} subtitle={`${group.runs} runs`}>
             <ol className="cs-balls">
               {group.items.map((entry) => (
