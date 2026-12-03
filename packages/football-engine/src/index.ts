@@ -47,9 +47,33 @@ export type FootballEventType =
   | 'CANCEL_EVENT'
   | 'CORRECT_EVENT'
   | 'ABANDON_MATCH'
-  | 'COMPLETE_MATCH';
+  | 'COMPLETE_MATCH'
+  | 'RECORD_SHOT'
+  | 'RECORD_CORNER'
+  | 'RECORD_FOUL'
+  | 'RECORD_OFFSIDE';
+
+/** Team match statistics shown on broadcasts and the public match page. */
+export type TeamStats = {
+  shots: number;
+  shotsOnTarget: number;
+  corners: number;
+  fouls: number;
+  offsides: number;
+  saves: number;
+  yellowCards: number;
+  redCards: number;
+};
+export type Lineup = {
+  starters: string[];
+  substitutes: string[];
+  goalkeeperId?: string;
+  captainId?: string;
+};
 
 export type FootballSettings = {
+  /** Players on the pitch per side: 11 for full football, 5/6/7/9 for small-sided games. */
+  playersPerSide?: number;
   regulationMinutes?: number;
   halfMinutes?: number;
   extraTimeEnabled?: boolean;
@@ -89,14 +113,17 @@ export type TimelineItem = {
   playerId?: string;
   relatedPlayerId?: string;
   minute: number;
+  /** Playing period the event happened in, used for stoppage-time labels such as 45+2'. */
+  phase?: MatchPhase;
   payload: Record<string, unknown>;
 };
 export type FootballState = {
   status: 'CREATED' | 'LIVE' | 'PAUSED' | 'COMPLETED' | 'ABANDONED';
   phase: MatchPhase;
   settings: ResolvedFootballSettings;
-  lineups: Partial<Record<TeamSide, { starters: string[]; substitutes: string[] }>>;
+  lineups: Partial<Record<TeamSide, Lineup>>;
   score: Record<TeamSide, number>;
+  stats: Record<TeamSide, TeamStats>;
   shootout: Record<TeamSide, { scored: number; attempts: number }>;
   clock: {
     elapsedSeconds: number;
@@ -121,6 +148,7 @@ export type FootballState = {
 };
 
 const defaults: ResolvedFootballSettings = {
+  playersPerSide: 11,
   regulationMinutes: 90,
   halfMinutes: 45,
   extraTimeEnabled: true,
@@ -159,21 +187,36 @@ const instant = (value: string) => {
 export function resolveSettings(settings: FootballSettings = {}): ResolvedFootballSettings {
   const resolved = { ...defaults, ...settings };
   for (const [name, minimum] of [
+    ['playersPerSide', 3],
     ['regulationMinutes', 2],
     ['halfMinutes', 1],
     ['extraTimeMinutes', 2],
     ['substitutionLimit', 0],
-    ['squadLimit', 11],
+    ['squadLimit', 3],
     ['yellowCardsForSuspension', 1],
     ['redCardSuspensionMatches', 1],
   ] as const)
     integer(resolved[name], name, minimum);
+  if (resolved.playersPerSide > 11) throw new Error('playersPerSide cannot exceed 11.');
+  if (resolved.squadLimit < resolved.playersPerSide)
+    throw new Error('squadLimit must be at least playersPerSide.');
   if (resolved.halfMinutes * 2 !== resolved.regulationMinutes)
     throw new Error('halfMinutes must be half of regulationMinutes.');
   if (new Set(resolved.rankingRules).size !== resolved.rankingRules.length)
     throw new Error('rankingRules must be unique.');
   return resolved;
 }
+
+const emptyStats = (): TeamStats => ({
+  shots: 0,
+  shotsOnTarget: 0,
+  corners: 0,
+  fouls: 0,
+  offsides: 0,
+  saves: 0,
+  yellowCards: 0,
+  redCards: 0,
+});
 
 export function createInitialState(settings: FootballSettings = {}): FootballState {
   return {
@@ -182,6 +225,7 @@ export function createInitialState(settings: FootballSettings = {}): FootballSta
     settings: resolveSettings(settings),
     lineups: {},
     score: { HOME: 0, AWAY: 0 },
+    stats: { HOME: emptyStats(), AWAY: emptyStats() },
     shootout: { HOME: { scored: 0, attempts: 0 }, AWAY: { scored: 0, attempts: 0 } },
     clock: { elapsedSeconds: 0, running: false, segments: [], addedTime: {} },
     goals: [],
@@ -207,6 +251,29 @@ export function visibleClockSeconds(
     segment.startSecond,
     segment.startSecond + (nowMs - instant(segment.startedAt)) / 1000,
   );
+}
+
+/** Regulation end minute of a playing period, or undefined outside one. */
+export function periodLimitMinute(
+  phase: MatchPhase | undefined,
+  settings: Pick<ResolvedFootballSettings, 'halfMinutes' | 'extraTimeMinutes'>,
+) {
+  const half = settings.halfMinutes;
+  if (phase === 'FIRST_HALF') return half;
+  if (phase === 'SECOND_HALF') return half * 2;
+  if (phase === 'EXTRA_TIME_FIRST') return half * 2 + settings.extraTimeMinutes / 2;
+  if (phase === 'EXTRA_TIME_SECOND') return half * 2 + settings.extraTimeMinutes;
+  return undefined;
+}
+
+/** Broadcast-style minute: 23', or 45+2' in stoppage time. */
+export function minuteLabel(
+  minute: number,
+  phase: MatchPhase | undefined,
+  settings: Pick<ResolvedFootballSettings, 'halfMinutes' | 'extraTimeMinutes'>,
+) {
+  const limit = periodLimitMinute(phase, settings);
+  return limit !== undefined && minute > limit ? `${limit}+${minute - limit}'` : `${minute}'`;
 }
 
 export function formatClock(seconds: number) {
@@ -252,6 +319,7 @@ function item(state: FootballState, event: FootballEvent, payload = event.payloa
     sequence: event.sequence,
     type: event.type,
     minute: Math.floor(visibleClockSeconds(state, event.occurredAt) / 60) + 1,
+    phase: state.phase,
     payload: { ...payload },
   };
   if (payload.side !== undefined) result.side = side(payload.side);
@@ -274,6 +342,10 @@ function goal(state: FootballState, event: FootballEvent, ownGoal = false) {
   assertRostered(state, playerSide, playerId);
   const scoringSide = ownGoal ? other(playerSide) : playerSide;
   state.score[scoringSide]++;
+  if (!ownGoal) {
+    state.stats[scoringSide].shots++;
+    state.stats[scoringSide].shotsOnTarget++;
+  }
   const entry = item(state, event, { ...event.payload, side: scoringSide, playerSide });
   state.goals.push(entry);
   state.timeline.push(entry);
@@ -290,12 +362,20 @@ export function reduce(state: FootballState, event: FootballEvent): FootballStat
       const substitutes = Array.isArray(p.substitutes)
         ? p.substitutes.map((id) => text(id, 'substitute'))
         : [];
-      if (starters.length !== 11) throw new Error('A football lineup requires 11 starters.');
+      const size = next.settings.playersPerSide;
+      if (starters.length !== size) throw new Error(`A lineup requires exactly ${size} starters.`);
       if (starters.length + substitutes.length > next.settings.squadLimit)
         throw new Error('Lineup exceeds the squad limit.');
       if (new Set([...starters, ...substitutes]).size !== starters.length + substitutes.length)
         throw new Error('A player cannot appear twice in a lineup.');
-      next.lineups[team] = { starters, substitutes };
+      const lineup: Lineup = { starters, substitutes };
+      for (const key of ['goalkeeperId', 'captainId'] as const) {
+        if (p[key] === undefined || p[key] === null || p[key] === '') continue;
+        const playerId = text(p[key], key);
+        if (!starters.includes(playerId)) throw new Error(`${key} must be a starter.`);
+        lineup[key] = playerId;
+      }
+      next.lineups[team] = lineup;
       break;
     }
     case 'START_MATCH':
@@ -356,6 +436,7 @@ export function reduce(state: FootballState, event: FootballEvent): FootballStat
       requireLive(next);
       const team = side(p.side);
       assertRostered(next, team, text(p.playerId, 'playerId'));
+      next.stats[team].shots++;
       const entry = item(next, event);
       next.penalties.push(entry);
       next.timeline.push(entry);
@@ -386,6 +467,8 @@ export function reduce(state: FootballState, event: FootballEvent): FootballStat
       assertRostered(next, team, playerId);
       if (next.sentOff.includes(playerId)) throw new Error('Player has already been sent off.');
       const previousYellows = next.yellowCards[playerId] ?? 0;
+      if (event.type === 'GIVE_YELLOW_CARD') next.stats[team].yellowCards++;
+      else next.stats[team].redCards++;
       if (event.type === 'GIVE_YELLOW_CARD') {
         next.yellowCards[playerId] = previousYellows + 1;
       } else if (event.type === 'GIVE_SECOND_YELLOW') {
@@ -507,6 +590,38 @@ export function reduce(state: FootballState, event: FootballEvent): FootballStat
         abandoned: false,
         decidedBy,
       };
+      break;
+    }
+    case 'RECORD_SHOT': {
+      requireLive(next);
+      const team = side(p.side);
+      if (p.playerId !== undefined && p.playerId !== null)
+        assertRostered(next, team, text(p.playerId, 'playerId'));
+      const outcome = p.outcome ?? 'OFF_TARGET';
+      if (
+        typeof outcome !== 'string' ||
+        !['ON_TARGET', 'OFF_TARGET', 'BLOCKED', 'WOODWORK'].includes(outcome)
+      )
+        throw new Error('Shot outcome is invalid.');
+      next.stats[team].shots++;
+      if (outcome === 'ON_TARGET') {
+        next.stats[team].shotsOnTarget++;
+        next.stats[other(team)].saves++;
+      }
+      break;
+    }
+    case 'RECORD_CORNER':
+      requireLive(next);
+      next.stats[side(p.side)].corners++;
+      break;
+    case 'RECORD_FOUL':
+    case 'RECORD_OFFSIDE': {
+      requireLive(next);
+      const team = side(p.side);
+      if (p.playerId !== undefined && p.playerId !== null)
+        assertRostered(next, team, text(p.playerId, 'playerId'));
+      if (event.type === 'RECORD_FOUL') next.stats[team].fouls++;
+      else next.stats[team].offsides++;
       break;
     }
     case 'CANCEL_EVENT':
@@ -698,6 +813,10 @@ export function project(state: FootballState, now: string | number | Date = Date
     status: state.status,
     phase: state.phase,
     score: state.score,
+    stats: state.stats,
+    playersPerSide: state.settings.playersPerSide,
+    halfMinutes: state.settings.halfMinutes,
+    extraTimeMinutes: state.settings.extraTimeMinutes,
     shootout: state.shootout,
     clockSeconds: visibleClockSeconds(state, now),
     clock: formatClock(visibleClockSeconds(state, now)),

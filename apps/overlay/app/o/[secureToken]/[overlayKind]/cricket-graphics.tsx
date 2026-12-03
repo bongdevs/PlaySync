@@ -13,16 +13,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 /* ------------------------------------------------------------------ helpers */
 
 type Side = 'A' | 'B';
-type Snap = OverlaySnapshot;
+export type Snap = OverlaySnapshot;
 
-const sideTeam = (snap: Snap, side: Side | undefined): OverlayTeam | undefined =>
+export const sideTeam = (snap: Snap, side: Side | undefined): OverlayTeam | undefined =>
   side === 'B'
     ? (snap.teams.find((t) => t.side === 'AWAY') ?? snap.teams[1])
     : (snap.teams.find((t) => t.side === 'HOME') ?? snap.teams[0]);
 
 const otherSide = (side: Side | undefined): Side => (side === 'B' ? 'A' : 'B');
 
-function findPlayer(snap: Snap, id: string | undefined): OverlayPlayer | undefined {
+export function findPlayer(snap: Snap, id: string | undefined): OverlayPlayer | undefined {
   if (!id) return undefined;
   for (const team of snap.teams) {
     const player = team.players.find((p) => p.id === id);
@@ -31,7 +31,7 @@ function findPlayer(snap: Snap, id: string | undefined): OverlayPlayer | undefin
   return undefined;
 }
 
-function teamOfPlayer(snap: Snap, id: string | undefined): OverlayTeam | undefined {
+export function teamOfPlayer(snap: Snap, id: string | undefined): OverlayTeam | undefined {
   if (!id) return undefined;
   return snap.teams.find((team) => team.players.some((p) => p.id === id));
 }
@@ -57,7 +57,7 @@ const strikeRate = (runs: number, balls: number) =>
 const economy = (runs: number, balls: number, perOver: number) =>
   balls ? ((runs * perOver) / balls).toFixed(2) : '0.00';
 
-function initials(name: string) {
+export function initials(name: string) {
   return name
     .split(/\s+/)
     .filter(Boolean)
@@ -80,7 +80,7 @@ function ballLabel(ball: string) {
   return ball.replace('WD', 'wd').replace('NB', 'nb').replace('LB', 'lb');
 }
 
-function teamStyle(team: OverlayTeam | undefined) {
+export function teamStyle(team: OverlayTeam | undefined) {
   return { '--team': team?.color ?? 'var(--bx-accent)' } as React.CSSProperties;
 }
 
@@ -108,7 +108,7 @@ export function Badge({
   );
 }
 
-function Photo({
+export function Photo({
   player,
   team,
   size = 'md',
@@ -129,7 +129,7 @@ function Photo({
   );
 }
 
-function TournamentMark({ snap }: { snap: Snap }) {
+export function TournamentMark({ snap }: { snap: Snap }) {
   if (snap.match.tournamentLogoUrl)
     return (
       <span className="bx-tmark">
@@ -140,7 +140,7 @@ function TournamentMark({ snap }: { snap: Snap }) {
   return <span className="bx-tmark bx-tmark--text">{initials(snap.match.tournamentName)}</span>;
 }
 
-function sponsorList(snap: Snap) {
+export function sponsorList(snap: Snap) {
   return snap.sponsors?.length ? snap.sponsors : snap.sponsor ? [snap.sponsor] : [];
 }
 
@@ -155,7 +155,7 @@ function useRotation(length: number, ms = 8_000) {
   return index;
 }
 
-function SponsorMark({ snap, compact = false }: { snap: Snap; compact?: boolean }) {
+export function SponsorMark({ snap, compact = false }: { snap: Snap; compact?: boolean }) {
   const sponsors = sponsorList(snap);
   const index = useRotation(sponsors.length);
   const sponsor = sponsors[index];
@@ -174,7 +174,7 @@ function SponsorMark({ snap, compact = false }: { snap: Snap; compact?: boolean 
 }
 
 /** Title strap used by every panel: tournament mark, kicker, title, optional right slot. */
-function PanelHead({
+export function PanelHead({
   snap,
   kicker,
   title,
@@ -197,7 +197,7 @@ function PanelHead({
   );
 }
 
-function PanelFoot({ snap, children }: { snap: Snap; children?: ReactNode }) {
+export function PanelFoot({ snap, children }: { snap: Snap; children?: ReactNode }) {
   return (
     <footer className="bx-foot">
       <span>{children ?? snap.match.tournamentName}</span>

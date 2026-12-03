@@ -50,10 +50,9 @@ type StudioTeam = {
   }>;
 };
 
-const graphicInfo: Record<
-  OnAirGraphic,
-  { label: string; hint: string; group: 'live' | 'full' | 'info' }
-> = {
+type GraphicInfo = { label: string; hint: string; group: 'live' | 'full' | 'info' };
+
+const cricketGraphicInfo: Record<OnAirGraphic, GraphicInfo | null> = {
   batters: { label: 'Batters', hint: 'Both batters with photos', group: 'live' },
   bowler: { label: 'Bowler', hint: 'Figures and this over', group: 'live' },
   'last-over': { label: 'This over', hint: 'Ball by ball', group: 'live' },
@@ -70,7 +69,46 @@ const graphicInfo: Record<
   'lower-third': { label: 'Lower third', hint: 'Your own text', group: 'info' },
 };
 
-const sourceLabels: Record<OverlayKind, string> = {
+/** Football reuses the same slots with football graphics; cricket-only ones are hidden. */
+const footballGraphicInfo: Record<OnAirGraphic, GraphicInfo | null> = {
+  batters: { label: 'Goals', hint: 'Scorers and assists', group: 'live' },
+  bowler: { label: 'Cards', hint: 'Bookings and red cards', group: 'live' },
+  'last-over': { label: 'Key moments', hint: 'Latest goals, cards, subs', group: 'live' },
+  partnership: { label: 'Match stats', hint: 'Shots, corners, fouls…', group: 'live' },
+  'player-card': { label: 'Player card', hint: 'Spotlight player', group: 'live' },
+  equation: { label: 'Score strip', hint: 'Score, period and clock', group: 'live' },
+  chase: null,
+  'full-scorecard': { label: 'Match summary', hint: 'Score, scorers and stats', group: 'full' },
+  'playing-xi': { label: 'Line-ups', hint: 'Starting players, GK and captain', group: 'full' },
+  'points-table': { label: 'League table', hint: 'P W D L GD Pts', group: 'full' },
+  'match-intro': { label: 'Match intro', hint: 'Team vs team', group: 'full' },
+  'match-result': { label: 'Full-time', hint: 'Final score and scorers', group: 'full' },
+  toss: null,
+  'lower-third': { label: 'Lower third', hint: 'Your own text', group: 'info' },
+};
+
+const footballSourceLabels: Record<OverlayKind, string> = {
+  broadcast: 'All-in-one broadcast',
+  scorebar: 'Scorebar',
+  batters: 'Goals',
+  bowler: 'Cards',
+  'last-over': 'Key moments',
+  partnership: 'Match stats',
+  equation: 'Score strip',
+  chase: 'Match stats (alt)',
+  'full-scorecard': 'Match summary',
+  'playing-xi': 'Line-ups',
+  'points-table': 'League table',
+  'match-intro': 'Match intro',
+  toss: 'Score strip (alt)',
+  'player-card': 'Player card',
+  'match-result': 'Full-time result',
+  'lower-third': 'Lower third',
+  sponsor: 'Sponsor',
+  'event-animation': 'Event animations',
+};
+
+const cricketSourceLabels: Record<OverlayKind, string> = {
   broadcast: 'All-in-one broadcast',
   scorebar: 'Scorebar',
   batters: 'Batters',
@@ -189,6 +227,10 @@ export function OverlayStudioClient({
   const [matchId, setMatchId] = useState('');
   const [overlay, setOverlay] = useState<OverlayRecord | null>();
   const [teams, setTeams] = useState<StudioTeam[]>([]);
+  const [sport, setSport] = useState<'cricket' | 'football'>('cricket');
+  const football = sport === 'football';
+  const graphicInfo = football ? footballGraphicInfo : cricketGraphicInfo;
+  const sourceLabels = football ? footballSourceLabels : cricketSourceLabels;
   const [branding, setBranding] = useState<Branding>({ tournamentLogo: false, sponsors: [] });
   const [secretBaseUrl, setSecretBaseUrl] = useState('');
   const [error, setError] = useState('');
@@ -210,11 +252,13 @@ export function OverlayStudioClient({
     if (!path) return;
     const response = await apiRequest<{
       overlay: OverlayRecord | null;
+      sport?: 'cricket' | 'football';
       teams?: StudioTeam[];
       branding?: Branding;
     }>(apiUrl, path);
     setOverlay(response.overlay);
     setTeams(response.teams ?? []);
+    setSport(response.sport === 'football' ? 'football' : 'cricket');
     setBranding(response.branding ?? { tournamentLogo: false, sponsors: [] });
     if (response.overlay) setLowerThird(response.overlay.configuration.lowerThird);
     // Remembered on this browser (all tabs), since the server shows the link only once.
@@ -423,7 +467,7 @@ export function OverlayStudioClient({
           <h3>Start broadcast graphics for {selectedMatch?.code ?? 'this match'}</h3>
           <p>
             We create a private link for OBS, vMix or any streaming software. Scores update on their
-            own as the scorer records each ball.
+            own as the scorer records each ball or goal.
           </p>
           <button
             className="os-btn os-btn--primary"
@@ -454,7 +498,7 @@ export function OverlayStudioClient({
               <span className="os-preview__live">
                 {onAir ? (
                   <>
-                    <i /> ON AIR: {graphicInfo[onAir].label}
+                    <i /> ON AIR: {graphicInfo[onAir]?.label ?? onAir}
                   </>
                 ) : (
                   'Scorebar only'
@@ -479,7 +523,10 @@ export function OverlayStudioClient({
             </div>
             <div className="os-tests">
               <span>Play animation:</span>
-              {['FOUR', 'SIX', 'WICKET', 'FIFTY', 'HUNDRED', 'MATCH_RESULT'].map((eventType) => (
+              {(football
+                ? ['GOAL', 'YELLOW_CARD', 'RED_CARD', 'SUBSTITUTION', 'MATCH_RESULT']
+                : ['FOUR', 'SIX', 'WICKET', 'FIFTY', 'HUNDRED', 'MATCH_RESULT']
+              ).map((eventType) => (
                 <button
                   key={eventType}
                   type="button"
@@ -487,7 +534,11 @@ export function OverlayStudioClient({
                   disabled={previewOnly ? !previewSrc : busy}
                   onClick={() => playAnimation(eventType)}
                 >
-                  {eventType === 'MATCH_RESULT' ? 'Result' : eventType.toLowerCase()}
+                  {eventType === 'MATCH_RESULT'
+                    ? football
+                      ? 'Full-time'
+                      : 'Result'
+                    : eventType.replace('_', ' ').toLowerCase()}
                 </button>
               ))}
               <label className="os-tests__mode">
@@ -550,7 +601,7 @@ export function OverlayStudioClient({
                       </h4>
                       <div className="os-pad__grid">
                         {onAirGraphics
-                          .filter((graphic) => graphicInfo[graphic].group === group)
+                          .filter((graphic) => graphicInfo[graphic]?.group === group)
                           .map((graphic) => (
                             <button
                               key={graphic}
@@ -560,11 +611,11 @@ export function OverlayStudioClient({
                                 void patch({ activeGraphic: onAir === graphic ? null : graphic })
                               }
                             >
-                              <strong>{graphicInfo[graphic].label}</strong>
+                              <strong>{graphicInfo[graphic]?.label}</strong>
                               <small>
                                 {onAir === graphic
                                   ? 'On air — click to hide'
-                                  : graphicInfo[graphic].hint}
+                                  : graphicInfo[graphic]?.hint}
                               </small>
                             </button>
                           ))}
@@ -585,16 +636,22 @@ export function OverlayStudioClient({
                   />
                   <Toggle
                     label="Auto animations from the scorer"
-                    hint="When the scorer taps 4, 6 or a wicket (bowled, caught, run out…), OBS plays it. Fifty and hundred too."
+                    hint={
+                      football
+                        ? 'When the scorer records a goal, card or substitution, OBS plays it. Half-time and full-time too.'
+                        : 'When the scorer taps 4, 6 or a wicket (bowled, caught, run out…), OBS plays it. Fifty and hundred too.'
+                    }
                     checked={configuration.autoEvents}
                     onChange={(value) => void patch({ autoEvents: value })}
                   />
-                  <Toggle
-                    label="Runs needed in the chase"
-                    hint="Second innings: “CTK need 25 runs from 18 balls” sits on top of the scorebar."
-                    checked={configuration.autoEquation}
-                    onChange={(value) => void patch({ autoEquation: value })}
-                  />
+                  {football ? null : (
+                    <Toggle
+                      label="Runs needed in the chase"
+                      hint="Second innings: “CTK need 25 runs from 18 balls” sits on top of the scorebar."
+                      checked={configuration.autoEquation}
+                      onChange={(value) => void patch({ autoEquation: value })}
+                    />
+                  )}
                   <Toggle
                     label="Sponsor on scorebar"
                     hint="Sponsor logos rotate at the end of the scorebar."
@@ -605,7 +662,11 @@ export function OverlayStudioClient({
 
                 <Section
                   title="Player card"
-                  hint="Who the Player card shows. Empty = the batter on strike."
+                  hint={
+                    football
+                      ? 'Who the Player card shows. Empty = the latest goal scorer.'
+                      : 'Who the Player card shows. Empty = the batter on strike.'
+                  }
                 >
                   <select
                     className="os-input"
@@ -614,7 +675,9 @@ export function OverlayStudioClient({
                       void patch({ spotlightPlayerId: event.target.value || null })
                     }
                   >
-                    <option value="">Batter on strike (automatic)</option>
+                    <option value="">
+                      {football ? 'Latest goal scorer (automatic)' : 'Batter on strike (automatic)'}
+                    </option>
                     {teams.map((team) => (
                       <optgroup key={team.id} label={team.name}>
                         {team.players.map((player) => (
@@ -965,7 +1028,11 @@ export function OverlayStudioClient({
 
                 <Section
                   title="Player photos"
-                  hint="Shown on batter, bowler, player card and wicket graphics."
+                  hint={
+                    football
+                      ? 'Shown on the player card, goal and substitution graphics.'
+                      : 'Shown on batter, bowler, player card and wicket graphics.'
+                  }
                 >
                   <ul className="os-list">
                     {teams.map((team) => {

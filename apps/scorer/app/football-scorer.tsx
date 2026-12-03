@@ -1,18 +1,23 @@
 'use client';
 
-import { AlertDialog, Badge, Button, Card, ScorerShell } from '@playsync/ui';
+import { AlertDialog, Button, ScorerShell } from '@playsync/ui';
 import {
+  minuteLabel,
   project,
   rebuild,
   type FootballEvent,
   type FootballEventType,
+  type MatchPhase,
+  type TeamStats,
 } from '@playsync/football-engine';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api-client';
+import { Panel, PlayerChips, Segmented } from './cricket-ui';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from './offline-queue';
 import { useOfflineScoring } from './use-offline-scoring';
 import type { ScorerSelection } from './scorer-selection';
 
+type Side = 'HOME' | 'AWAY';
 type ServerEvent = {
   id: string;
   commandId: string;
@@ -22,71 +27,122 @@ type ServerEvent = {
   payload: Record<string, unknown>;
   occurredAt: string;
 };
-type Player = { id: string; displayName: string };
-type Roster = { teamId: string; player: Player };
+type RosterEntry = {
+  teamId: string;
+  shirtNumber?: string | null;
+  jerseyNumber?: number | null;
+  roleLabel?: string | null;
+  isCaptain?: boolean;
+  isWicketkeeper?: boolean;
+  player: { id: string; displayName: string; footballPosition?: string | null };
+};
 type FootballSummary = {
-  settings: Record<string, unknown>;
+  settings: {
+    playersPerSide?: number;
+    halfMinutes: number;
+    extraTimeMinutes: number;
+    extraTimeEnabled: boolean;
+    penaltyShootoutEnabled: boolean;
+    substitutionLimit: number;
+    squadLimit: number;
+  } & Record<string, unknown>;
   matches: Array<{
     id: string;
-    participants: Array<{ side: 'HOME' | 'AWAY'; teamId: string; team: { name: string } }>;
+    code: string;
+    participants: Array<{
+      side: Side;
+      teamId: string;
+      team: { name: string; shortName?: string | null; primaryColor?: string | null };
+    }>;
   }>;
-  roster: Roster[];
-};
-type PendingFootballAction = {
-  type: FootballEventType | 'CORRECT_LAST_GOAL';
-  occurredAt: string;
-  clock: string;
-  extra?: Record<string, unknown>;
+  roster: RosterEntry[];
 };
 
-const eventShortLabels: Partial<Record<FootballEventType, string>> = {
+type SheetKind =
+  | 'goal'
+  | 'card'
+  | 'sub'
+  | 'shot'
+  | 'corner'
+  | 'foul'
+  | 'offside'
+  | 'missedPen'
+  | 'shootout';
+type Sheet = {
+  kind: SheetKind;
+  side: Side | '';
+  player: string;
+  related: string;
+  variant: string;
+  occurredAt: string;
+  clock: string;
+};
+type Tab = 'live' | 'lineups' | 'timeline' | 'stats' | 'sync';
+
+const KEY = 'playsync.football-scorer.session';
+const ACTIVE: MatchPhase[] = ['FIRST_HALF', 'SECOND_HALF', 'EXTRA_TIME_FIRST', 'EXTRA_TIME_SECOND'];
+const PHASE_LABEL: Record<MatchPhase, string> = {
+  PRE_MATCH: 'Pre-match',
+  FIRST_HALF: '1st half',
+  HALF_TIME: 'Half-time',
+  SECOND_HALF: '2nd half',
+  FULL_TIME: 'Full-time',
+  EXTRA_TIME_FIRST: 'Extra time · 1st',
+  EXTRA_TIME_BREAK: 'Extra time break',
+  EXTRA_TIME_SECOND: 'Extra time · 2nd',
+  SHOOTOUT: 'Penalty shootout',
+  COMPLETED: 'Full-time',
+  ABANDONED: 'Abandoned',
+};
+const EVENT_LABEL: Partial<Record<FootballEventType, string>> = {
+  CONFIRM_LINEUP: 'Lineup confirmed',
+  START_MATCH: 'Match started',
+  START_FIRST_HALF: 'Kick-off',
+  END_FIRST_HALF: 'Half-time',
+  START_SECOND_HALF: '2nd half started',
+  END_SECOND_HALF: 'Full-time',
+  PAUSE_CLOCK: 'Clock paused',
+  RESUME_CLOCK: 'Clock resumed',
+  SET_ADDED_TIME: 'Added time',
   RECORD_GOAL: 'Goal',
   RECORD_OWN_GOAL: 'Own goal',
   RECORD_PENALTY_GOAL: 'Penalty goal',
-  RECORD_MISSED_PENALTY: 'Missed penalty',
+  RECORD_MISSED_PENALTY: 'Penalty missed',
   RECORD_ASSIST: 'Assist',
   GIVE_YELLOW_CARD: 'Yellow card',
   GIVE_SECOND_YELLOW: 'Second yellow',
   GIVE_RED_CARD: 'Red card',
   SUBSTITUTE_PLAYER: 'Substitution',
-  RECORD_SHOOTOUT_ATTEMPT: 'Shootout attempt',
+  START_EXTRA_TIME: 'Extra time started',
+  END_EXTRA_TIME_FIRST: 'Extra time break',
+  START_EXTRA_TIME_SECOND: 'Extra time 2nd started',
+  END_EXTRA_TIME: 'Extra time ended',
+  START_PENALTY_SHOOTOUT: 'Shootout started',
+  RECORD_SHOOTOUT_ATTEMPT: 'Shootout kick',
+  ABANDON_MATCH: 'Match abandoned',
+  COMPLETE_MATCH: 'Match finished',
+  RECORD_SHOT: 'Shot',
+  RECORD_CORNER: 'Corner',
+  RECORD_FOUL: 'Foul',
+  RECORD_OFFSIDE: 'Offside',
+};
+const SHOT_OUTCOMES = [
+  { value: 'ON_TARGET', label: 'On target' },
+  { value: 'OFF_TARGET', label: 'Off target' },
+  { value: 'BLOCKED', label: 'Blocked' },
+  { value: 'WOODWORK', label: 'Hit post' },
+] as const;
+const ZERO_STATS: TeamStats = {
+  shots: 0,
+  shotsOnTarget: 0,
+  corners: 0,
+  fouls: 0,
+  offsides: 0,
+  saves: 0,
+  yellowCards: 0,
+  redCards: 0,
 };
 
-function eventVisual(type: FootballEventType) {
-  if (['RECORD_GOAL', 'RECORD_PENALTY_GOAL'].includes(type)) return { icon: 'G', tone: 'goal' };
-  if (type === 'RECORD_OWN_GOAL') return { icon: 'OG', tone: 'goal' };
-  if (type === 'RECORD_MISSED_PENALTY') return { icon: '×', tone: 'neutral' };
-  if (type === 'GIVE_YELLOW_CARD') return { icon: '', tone: 'yellow' };
-  if (['GIVE_SECOND_YELLOW', 'GIVE_RED_CARD'].includes(type)) return { icon: '', tone: 'red' };
-  if (type === 'SUBSTITUTE_PLAYER') return { icon: '↔', tone: 'substitution' };
-  if (type === 'RECORD_SHOOTOUT_ATTEMPT') return { icon: 'P', tone: 'neutral' };
-  return { icon: '•', tone: 'neutral' };
-}
-
-function teamInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
-}
-const footballActionLabels: Partial<Record<FootballEventType | 'CORRECT_LAST_GOAL', string>> = {
-  RECORD_GOAL: 'Record goal',
-  RECORD_OWN_GOAL: 'Record own goal',
-  RECORD_PENALTY_GOAL: 'Record penalty goal',
-  RECORD_MISSED_PENALTY: 'Record missed penalty',
-  GIVE_YELLOW_CARD: 'Give yellow card',
-  GIVE_SECOND_YELLOW: 'Give second yellow',
-  GIVE_RED_CARD: 'Give red card',
-  SUBSTITUTE_PLAYER: 'Record substitution',
-  RECORD_ASSIST: 'Add assist to last goal',
-  RECORD_SHOOTOUT_ATTEMPT: 'Record shootout attempt',
-  CORRECT_LAST_GOAL: 'Correct last event as goal',
-};
-
-const KEY = 'playsync.football-scorer.session';
 const asEngineEvent = (event: ServerEvent): FootballEvent => ({
   sequence: event.sequence,
   id: event.id,
@@ -96,6 +152,16 @@ const asEngineEvent = (event: ServerEvent): FootballEvent => ({
   payload: event.payload,
   occurredAt: event.occurredAt,
 });
+const other = (side: Side): Side => (side === 'HOME' ? 'AWAY' : 'HOME');
+const jerseyOf = (entry?: RosterEntry) =>
+  entry?.jerseyNumber ?? (entry?.shirtNumber ? Number(entry.shirtNumber) || null : null);
+const isKeeper = (entry: RosterEntry) =>
+  Boolean(entry.isWicketkeeper) ||
+  /goal ?keeper|^gk$/i.test(entry.roleLabel ?? '') ||
+  /goal ?keeper|^gk$/i.test(entry.player.footballPosition ?? '');
+const tap = () => {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate?.(12);
+};
 
 export function FootballScorer({
   apiUrl,
@@ -109,14 +175,23 @@ export function FootballScorer({
   const [matchId, setMatchId] = useState('');
   const [events, setEvents] = useState<ServerEvent[]>([]);
   const [summary, setSummary] = useState<FootballSummary | null>(null);
-  const [selectedSide, setSelectedSide] = useState<'HOME' | 'AWAY'>('HOME');
-  const [selectedPlayer, setSelectedPlayer] = useState('');
-  const [relatedPlayer, setRelatedPlayer] = useState('');
-  const [pendingAction, setPendingAction] = useState<PendingFootballAction | null>(null);
-  const [addedTime, setAddedTime] = useState('0');
   const [status, setStatus] = useState('Load a football match to begin.');
   const [busy, setBusy] = useState(false);
   const [baselineReady, setBaselineReady] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [tab, setTab] = useState<Tab>('live');
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [confirm, setConfirm] = useState<null | {
+    title: string;
+    body: string;
+    action: string;
+    danger?: boolean;
+    run: () => void;
+  }>(null);
+  const [lineupSide, setLineupSide] = useState<Side>('HOME');
+  const [drafts, setDrafts] = useState<
+    Partial<Record<Side, { starters: string[]; goalkeeperId: string; captainId: string }>>
+  >({});
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -141,7 +216,15 @@ export function FootballScorer({
 
   useEffect(() => {
     const timer = window.setInterval(() => tick((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
   }, []);
 
   const eventPath = useMemo(
@@ -172,7 +255,7 @@ export function FootballScorer({
       await saveOfflineSnapshot(matchKey, { summary: loadedSummary, events: loadedEvents });
       setBaselineReady(true);
       localStorage.setItem(KEY, JSON.stringify({ organizationId, tournamentId, matchId }));
-      setStatus('Authoritative football state loaded.');
+      setStatus('Match loaded.');
       return loadedEvents.at(-1)?.sequence ?? 0;
     } catch (error) {
       const cached = await loadOfflineSnapshot<{
@@ -183,11 +266,10 @@ export function FootballScorer({
         setSummary(cached.summary);
         setEvents(cached.events);
         setBaselineReady(true);
-        setStatus('Offline. Showing the last server-confirmed football state.');
+        setStatus('Offline. Showing the last saved match state.');
         return cached.events.at(-1)?.sequence ?? 0;
-      } else {
-        setStatus(error instanceof Error ? error.message : 'Unable to load football match.');
       }
+      setStatus(error instanceof Error ? error.message : 'Unable to load football match.');
     } finally {
       setBusy(false);
     }
@@ -225,1168 +307,1434 @@ export function FootballScorer({
     ],
     [events, offline.pending],
   );
-  const match = summary?.matches.find((entry) => entry.id === matchId);
-  const sideTeamId = match?.participants.find((entry) => entry.side === selectedSide)?.teamId;
-  const players =
-    summary?.roster.filter((entry) => entry.teamId === sideTeamId).map((entry) => entry.player) ??
-    [];
+  const settings = summary?.settings;
   const state = useMemo(() => {
     try {
-      return rebuild(displayEvents.map(asEngineEvent), summary?.settings ?? {});
+      return rebuild(displayEvents.map(asEngineEvent), settings ?? {});
     } catch {
       return null;
     }
-  }, [displayEvents, summary]);
+  }, [displayEvents, settings]);
   const view = state ? project(state, Date.now()) : null;
-  const homeLineupConfirmed = Boolean(view?.lineups.HOME);
-  const awayLineupConfirmed = Boolean(view?.lineups.AWAY);
-  const activePeriod = Boolean(
-    view &&
-    ['FIRST_HALF', 'SECOND_HALF', 'EXTRA_TIME_FIRST', 'EXTRA_TIME_SECOND'].includes(view.phase),
+  const match = summary?.matches.find((entry) => entry.id === matchId);
+  const teamOf = (side: Side) => match?.participants.find((entry) => entry.side === side);
+  const teamName = (side: Side) => teamOf(side)?.team.name ?? (side === 'HOME' ? 'Home' : 'Away');
+  const teamShort = (side: Side) =>
+    teamOf(side)?.team.shortName || teamName(side).slice(0, 3).toUpperCase();
+  const teamColor = (side: Side) =>
+    teamOf(side)?.team.primaryColor || (side === 'HOME' ? '#2563eb' : '#dc2626');
+  const rosterOf = useCallback(
+    (side: Side) => {
+      const teamId = match?.participants.find((entry) => entry.side === side)?.teamId;
+      return (summary?.roster ?? [])
+        .filter((entry) => entry.teamId === teamId)
+        .sort(
+          (a, b) =>
+            (jerseyOf(a) ?? 999) - (jerseyOf(b) ?? 999) ||
+            a.player.displayName.localeCompare(b.player.displayName),
+        );
+    },
+    [match, summary],
   );
-  const actionBlocked =
-    busy || offline.syncing || offline.hasConflict || !baselineReady || !offline.leaseOwned;
-  const homeTeam = match?.participants.find((entry) => entry.side === 'HOME')?.team;
-  const awayTeam = match?.participants.find((entry) => entry.side === 'AWAY')?.team;
-  const hasEvent = (type: FootballEventType) =>
-    displayEvents.some((event) => event.eventType === type);
-  const playerNames = new Map(
-    (summary?.roster ?? []).map((entry) => [entry.player.id, entry.player.displayName]),
-  );
-  const scoreBySequence = new Map<number, string>();
-  let timelineHomeScore = 0;
-  let timelineAwayScore = 0;
-  for (const entry of view?.timeline ?? []) {
-    if (
-      ['RECORD_GOAL', 'RECORD_OWN_GOAL', 'RECORD_PENALTY_GOAL'].includes(entry.type) &&
-      entry.side
-    ) {
-      if (entry.side === 'HOME') timelineHomeScore += 1;
-      else timelineAwayScore += 1;
-    }
-    scoreBySequence.set(entry.sequence, `${timelineHomeScore}–${timelineAwayScore}`);
-  }
-  const timelineEntries = [...(view?.timeline ?? [])].reverse();
-  const totalCards = view?.cards.length ?? 0;
-  const totalSubstitutions = view?.substitutions.length ?? 0;
-  const totalPenalties = state?.penalties.length ?? 0;
-  const playerSide = new Map<string, 'HOME' | 'AWAY'>();
-  for (const rosterEntry of summary?.roster ?? []) {
-    const side = match?.participants.find(
-      (participant) => participant.teamId === rosterEntry.teamId,
-    )?.side;
-    if (side) playerSide.set(rosterEntry.player.id, side);
-  }
-  const performance = new Map<
-    string,
-    {
-      id: string;
-      name: string;
-      side: 'HOME' | 'AWAY';
-      goals: number;
-      assists: number;
-      shootoutGoals: number;
-      yellowCards: number;
-      redCards: number;
-      rating: number;
-    }
-  >();
-  const performanceRow = (playerId: string) => {
-    const existing = performance.get(playerId);
-    if (existing) return existing;
-    const row = {
-      id: playerId,
-      name: playerNames.get(playerId) ?? 'Unknown player',
-      side: playerSide.get(playerId) ?? ('HOME' as const),
-      goals: 0,
-      assists: 0,
-      shootoutGoals: 0,
-      yellowCards: 0,
-      redCards: 0,
-      rating: 0,
-    };
-    performance.set(playerId, row);
-    return row;
+  const rosterById = new Map((summary?.roster ?? []).map((entry) => [entry.player.id, entry]));
+  const nameOf = (id?: string) =>
+    id ? (rosterById.get(id)?.player.displayName ?? 'Unknown player') : '';
+  const numberOf = (id?: string) => (id ? jerseyOf(rosterById.get(id)) : null);
+  const playerLabel = (id?: string) => {
+    const number = numberOf(id);
+    return number !== null ? `${number}. ${nameOf(id)}` : nameOf(id);
   };
-  for (const goal of view?.goals ?? []) {
-    if (goal.playerId && goal.type !== 'RECORD_OWN_GOAL') performanceRow(goal.playerId).goals += 1;
-    if (goal.relatedPlayerId) performanceRow(goal.relatedPlayerId).assists += 1;
-  }
-  for (const card of view?.cards ?? []) {
-    if (!card.playerId) continue;
-    if (card.payload.color === 'YELLOW') performanceRow(card.playerId).yellowCards += 1;
-    else performanceRow(card.playerId).redCards += 1;
-  }
-  for (const entry of view?.timeline ?? []) {
-    if (entry.type === 'RECORD_SHOOTOUT_ATTEMPT' && entry.playerId && entry.payload.scored === true)
-      performanceRow(entry.playerId).shootoutGoals += 1;
-  }
-  const topPerformers = [...performance.values()]
-    .map((row) => ({
-      ...row,
-      rating:
-        row.goals * 5 +
-        row.assists * 3 +
-        row.shootoutGoals * 2 -
-        row.yellowCards -
-        row.redCards * 3,
-    }))
-    .filter((row) => row.goals + row.assists + row.shootoutGoals > 0)
-    .sort(
-      (left, right) =>
-        right.rating - left.rating ||
-        right.goals - left.goals ||
-        right.assists - left.assists ||
-        left.name.localeCompare(right.name),
-    );
-  const bestPerformer = topPerformers[0];
-  const winnerName = view?.result?.winner
-    ? view.result.winner === 'HOME'
-      ? homeTeam?.name
-      : awayTeam?.name
-    : view?.result?.draw
-      ? 'Draw'
-      : undefined;
+  const minuteText = (minute: number, phase?: MatchPhase) =>
+    settings ? minuteLabel(minute, phase, settings) : `${minute}'`;
+  const playersPerSide = settings?.playersPerSide ?? 11;
+  const phase = view?.phase ?? 'PRE_MATCH';
+  const active = ACTIVE.includes(phase);
+  const blocked =
+    busy || offline.syncing || offline.hasConflict || !baselineReady || !offline.leaseOwned;
+  const stats = (side: Side): TeamStats => view?.stats?.[side] ?? ZERO_STATS;
+  const sentOff = new Set(state?.sentOff ?? []);
+  const yellowCount = state?.yellowCards ?? {};
+
+  // Default lineup drafts: goalkeeper first, then by jersey number.
+  useEffect(() => {
+    if (!summary || !match) return;
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const side of ['HOME', 'AWAY'] as const) {
+        if (next[side]) continue;
+        const roster = rosterOf(side);
+        const keeper = roster.find(isKeeper);
+        const ordered = keeper ? [keeper, ...roster.filter((entry) => entry !== keeper)] : roster;
+        const starters = ordered.slice(0, playersPerSide).map((entry) => entry.player.id);
+        next[side] = {
+          starters,
+          goalkeeperId: keeper?.player.id ?? starters[0] ?? '',
+          captainId:
+            roster.find((entry) => entry.isCaptain && starters.includes(entry.player.id))?.player
+              .id ?? '',
+        };
+      }
+      return next;
+    });
+  }, [summary, match, rosterOf, playersPerSide]);
 
   async function command(
     type: FootballEventType,
     payload: Record<string, unknown> = {},
     occurredAt?: string,
   ) {
-    if (actionBlocked) {
+    if (blocked) {
       setStatus(
         offline.hasConflict
-          ? 'Discard or resolve the rejected command before continuing.'
-          : 'Wait for the writable scorer session to become ready.',
+          ? 'Fix the rejected action in Sync before continuing.'
+          : 'Wait for the scorer to finish loading.',
       );
-      return;
+      return false;
     }
+    tap();
     await offline.queue({ eventType: type, payload, ...(occurredAt ? { occurredAt } : {}) });
+    return true;
   }
 
-  async function confirmLineup(side: 'HOME' | 'AWAY') {
-    const teamId = match?.participants.find((entry) => entry.side === side)?.teamId;
-    const teamPlayers = summary?.roster.filter((entry) => entry.teamId === teamId) ?? [];
-    if (teamPlayers.length < 11) {
-      setStatus(`${side} needs at least 11 active roster players.`);
-      return;
+  // ---- Undo: cancel the newest event that can be removed cleanly ----
+  const cancelled = new Set(
+    displayEvents
+      .filter((event) => event.eventType === 'CANCEL_EVENT')
+      .map((event) => Number(event.payload.targetSequence)),
+  );
+  const nextSequence = (displayEvents.at(-1)?.sequence ?? 0) + 1;
+  const canRemove = (sequence: number) => {
+    try {
+      rebuild(
+        [
+          ...displayEvents.map(asEngineEvent),
+          {
+            sequence: nextSequence,
+            id: 'probe',
+            commandId: 'probe',
+            type: 'CANCEL_EVENT',
+            version: 1,
+            payload: { targetSequence: sequence },
+            occurredAt: new Date().toISOString(),
+          },
+        ],
+        settings ?? {},
+      );
+      return true;
+    } catch {
+      return false;
     }
-    await command('CONFIRM_LINEUP', {
-      side,
-      starters: teamPlayers.slice(0, 11).map((entry) => entry.player.id),
-      substitutes: teamPlayers.slice(11).map((entry) => entry.player.id),
+  };
+  const undoTarget = [...displayEvents]
+    .reverse()
+    .find(
+      (event) =>
+        !['CANCEL_EVENT', 'CORRECT_EVENT'].includes(event.eventType) &&
+        !cancelled.has(event.sequence),
+    );
+  const undoable = undoTarget && canRemove(undoTarget.sequence) ? undoTarget : undefined;
+  const describe = (event: ServerEvent) => {
+    const label = EVENT_LABEL[event.eventType] ?? event.eventType.replaceAll('_', ' ');
+    const p = event.payload;
+    const who =
+      (typeof p.playerId === 'string' && nameOf(p.playerId)) ||
+      (typeof p.playerInId === 'string' && `${nameOf(p.playerInId)} on`) ||
+      (p.side === 'HOME' || p.side === 'AWAY' ? teamShort(p.side) : '');
+    return who ? `${label} · ${who}` : label;
+  };
+
+  // ---- Lineups ----
+  const draft = drafts[lineupSide];
+  const lineupLocked = Boolean(view?.lineups[lineupSide]) || view?.status !== 'CREATED';
+  function toggleStarter(id: string) {
+    setDrafts((current) => {
+      const value = current[lineupSide];
+      if (!value) return current;
+      const has = value.starters.includes(id);
+      const starters = has
+        ? value.starters.filter((entry) => entry !== id)
+        : value.starters.length >= playersPerSide
+          ? value.starters
+          : [...value.starters, id];
+      return {
+        ...current,
+        [lineupSide]: {
+          starters,
+          goalkeeperId: starters.includes(value.goalkeeperId) ? value.goalkeeperId : '',
+          captainId: starters.includes(value.captainId) ? value.captainId : '',
+        },
+      };
     });
   }
-
-  async function startKickoff() {
-    await command('START_MATCH');
-    await command('START_FIRST_HALF');
+  async function confirmLineup(side: Side) {
+    const value = drafts[side];
+    if (!value) return;
+    const roster = rosterOf(side);
+    const ok = await command('CONFIRM_LINEUP', {
+      side,
+      starters: value.starters,
+      substitutes: roster
+        .map((entry) => entry.player.id)
+        .filter((id) => !value.starters.includes(id))
+        .slice(0, Math.max(0, (settings?.squadLimit ?? 23) - value.starters.length)),
+      ...(value.goalkeeperId ? { goalkeeperId: value.goalkeeperId } : {}),
+      ...(value.captainId ? { captainId: value.captainId } : {}),
+    });
+    if (ok && side === 'HOME' && !view?.lineups.AWAY) setLineupSide('AWAY');
+    if (ok && view?.lineups[other(side)]) setTab('live');
   }
 
-  const setupSteps = [
-    {
-      label: 'Home lineup',
-      title: `Confirm ${homeTeam?.name ?? 'home team'} lineup`,
-      description: 'Review the starting eleven and substitutes before the match begins.',
-      actionLabel: 'Confirm home lineup',
-      complete: homeLineupConfirmed,
-      disabled: actionBlocked || !summary || view?.status !== 'CREATED',
-      action: () => void confirmLineup('HOME'),
-    },
-    {
-      label: 'Away lineup',
-      title: `Confirm ${awayTeam?.name ?? 'away team'} lineup`,
-      description: 'Confirm the away starting eleven and substitutes.',
-      actionLabel: 'Confirm away lineup',
-      complete: awayLineupConfirmed,
-      disabled: actionBlocked || !summary || view?.status !== 'CREATED',
-      action: () => void confirmLineup('AWAY'),
-    },
-    {
-      label: 'Match ready',
-      title: 'Start the match and clock',
-      description: 'Both lineups are locked. Kick off and start the first-half clock.',
-      actionLabel: 'Start match & clock',
-      complete: hasEvent('START_MATCH'),
-      disabled: actionBlocked || !homeLineupConfirmed || !awayLineupConfirmed,
-      action: () => void startKickoff(),
-    },
-    {
-      label: 'First half',
-      title: 'Start the first half',
-      description: 'The match clock starts immediately after confirmation.',
-      actionLabel: 'Start first half',
-      complete: hasEvent('START_FIRST_HALF'),
-      disabled: actionBlocked || view?.status !== 'LIVE' || view?.phase !== 'PRE_MATCH',
-      action: () => void command('START_FIRST_HALF'),
-    },
-    {
-      label: 'Half-time',
-      title: 'End the first half',
-      description: 'Stop first-half scoring and move the match into half-time.',
-      actionLabel: 'End first half',
-      complete: hasEvent('END_FIRST_HALF'),
-      disabled: actionBlocked || view?.phase !== 'FIRST_HALF',
-      action: () => void command('END_FIRST_HALF'),
-    },
-    {
-      label: 'Second half',
-      title: 'Start the second half',
-      description: 'Resume live scoring for the second half.',
-      actionLabel: 'Start second half',
-      complete: hasEvent('START_SECOND_HALF'),
-      disabled: actionBlocked || view?.phase !== 'HALF_TIME',
-      action: () => void command('START_SECOND_HALF'),
-    },
-    {
-      label: 'Full-time',
-      title: 'End the second half',
-      description: 'Finish regulation time and move to the configured result flow.',
-      actionLabel: 'End second half',
-      complete: hasEvent('END_SECOND_HALF'),
-      disabled: actionBlocked || view?.phase !== 'SECOND_HALF',
-      action: () => void command('END_SECOND_HALF'),
-    },
-  ];
-  const currentStepIndex = setupSteps.findIndex((step) => !step.complete);
-  const currentStep = currentStepIndex === -1 ? null : setupSteps[currentStepIndex];
-
-  const playerPayload = { side: selectedSide, playerId: selectedPlayer };
-  const pendingActionLabel = pendingAction
-    ? pendingAction.type === 'RECORD_SHOOTOUT_ATTEMPT'
-      ? pendingAction.extra?.scored
-        ? 'Record scored shootout attempt'
-        : 'Record missed shootout attempt'
-      : (footballActionLabels[pendingAction.type] ?? pendingAction.type.replaceAll('_', ' '))
-    : 'Record match event';
-  const selectedTeam = match?.participants.find((entry) => entry.side === selectedSide)?.team;
-  const selectedLineup = view?.lineups[selectedSide];
-  const sentOffPlayers = new Set(
-    (view?.cards ?? [])
-      .filter((entry) => entry.type === 'GIVE_RED_CARD' || entry.type === 'GIVE_SECOND_YELLOW')
-      .map((entry) => entry.playerId),
-  );
-  const yellowCardPlayers = new Set(
-    (view?.cards ?? [])
-      .filter((entry) => entry.type === 'GIVE_YELLOW_CARD')
-      .map((entry) => entry.playerId),
-  );
-  const eligiblePlayers =
-    pendingAction?.type === 'SUBSTITUTE_PLAYER'
-      ? players.filter((player) => selectedLineup?.starters.includes(player.id))
-      : players.filter(
-          (player) =>
-            (!selectedLineup || selectedLineup.starters.includes(player.id)) &&
-            !sentOffPlayers.has(player.id) &&
-            (pendingAction?.type !== 'GIVE_SECOND_YELLOW' || yellowCardPlayers.has(player.id)),
-        );
-  const substitutePlayers = players.filter((player) =>
-    selectedLineup?.substitutes.includes(player.id),
-  );
-
-  function openPlayerAction(type: PendingFootballAction['type'], extra?: Record<string, unknown>) {
-    const latestGoalSide = view?.goals.at(-1)?.side;
-    setSelectedSide(type === 'RECORD_ASSIST' && latestGoalSide ? latestGoalSide : selectedSide);
-    setSelectedPlayer('');
-    setRelatedPlayer('');
-    setPendingAction({
-      type,
-      ...(extra ? { extra } : {}),
+  // ---- Event sheets ----
+  function open(kind: SheetKind, variant = '', side: Side | '' = '') {
+    tap();
+    setSheet({
+      kind,
+      side,
+      player: '',
+      related: '',
+      variant,
       occurredAt: new Date().toISOString(),
       clock: view?.clock ?? '0:00',
     });
   }
+  const patch = (value: Partial<Sheet>) =>
+    setSheet((current) => (current ? { ...current, ...value } : current));
+  const onPitch = (side: Side) =>
+    (view?.lineups[side]?.starters ?? []).filter((id) => !sentOff.has(id));
+  const bench = (side: Side) => view?.lineups[side]?.substitutes ?? [];
+  const chip = (id: string, tag?: string) => ({
+    id,
+    name: nameOf(id),
+    meta: [
+      numberOf(id) !== null ? `#${numberOf(id)}` : '',
+      view?.lineups.HOME?.goalkeeperId === id || view?.lineups.AWAY?.goalkeeperId === id
+        ? 'GK'
+        : '',
+      (yellowCount[id] ?? 0) > 0 ? '🟨' : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    tag,
+  });
+  const subsUsed = (side: Side) =>
+    view?.substitutions.filter((entry) => entry.side === side).length ?? 0;
 
-  async function confirmPlayerAction() {
-    if (!pendingAction || !selectedPlayer) return;
-    if (pendingAction.type === 'CORRECT_LAST_GOAL') {
-      await command(
-        'CORRECT_EVENT',
-        {
-          targetSequence: events.at(-1)?.sequence,
-          replacementType: 'RECORD_GOAL',
-          replacementPayload: playerPayload,
-        },
-        pendingAction.occurredAt,
-      );
-    } else if (pendingAction.type === 'SUBSTITUTE_PLAYER') {
-      if (!relatedPlayer) return;
-      await command(
-        'SUBSTITUTE_PLAYER',
-        {
-          side: selectedSide,
-          playerOutId: selectedPlayer,
-          playerInId: relatedPlayer,
-        },
-        pendingAction.occurredAt,
-      );
-    } else if (pendingAction.type === 'RECORD_ASSIST') {
-      await command(
-        'RECORD_ASSIST',
-        { goalSequence: view?.goals.at(-1)?.sequence, playerId: selectedPlayer },
-        pendingAction.occurredAt,
-      );
-    } else {
-      await command(
-        pendingAction.type,
-        { ...playerPayload, ...pendingAction.extra },
-        pendingAction.occurredAt,
-      );
+  async function recordSheet() {
+    if (!sheet || !sheet.side) return;
+    const side = sheet.side;
+    const at = sheet.occurredAt;
+    let ok = false;
+    switch (sheet.kind) {
+      case 'goal': {
+        if (!sheet.player) return;
+        if (sheet.variant === 'OWN') {
+          ok = await command('RECORD_OWN_GOAL', { side: other(side), playerId: sheet.player }, at);
+        } else {
+          const goalSequence = nextSequence;
+          ok = await command(
+            sheet.variant === 'PENALTY' ? 'RECORD_PENALTY_GOAL' : 'RECORD_GOAL',
+            { side, playerId: sheet.player },
+            at,
+          );
+          if (ok && sheet.related)
+            await command('RECORD_ASSIST', { goalSequence, playerId: sheet.related }, at);
+        }
+        break;
+      }
+      case 'card': {
+        if (!sheet.player) return;
+        const type =
+          sheet.variant === 'RED'
+            ? 'GIVE_RED_CARD'
+            : (yellowCount[sheet.player] ?? 0) > 0
+              ? 'GIVE_SECOND_YELLOW'
+              : 'GIVE_YELLOW_CARD';
+        ok = await command(type, { side, playerId: sheet.player }, at);
+        break;
+      }
+      case 'sub':
+        if (!sheet.player || !sheet.related) return;
+        ok = await command(
+          'SUBSTITUTE_PLAYER',
+          { side, playerOutId: sheet.player, playerInId: sheet.related },
+          at,
+        );
+        break;
+      case 'shot':
+        ok = await command(
+          'RECORD_SHOT',
+          {
+            side,
+            outcome: sheet.variant || 'OFF_TARGET',
+            ...(sheet.player ? { playerId: sheet.player } : {}),
+          },
+          at,
+        );
+        break;
+      case 'corner':
+        ok = await command('RECORD_CORNER', { side }, at);
+        break;
+      case 'foul':
+      case 'offside':
+        ok = await command(
+          sheet.kind === 'foul' ? 'RECORD_FOUL' : 'RECORD_OFFSIDE',
+          { side, ...(sheet.player ? { playerId: sheet.player } : {}) },
+          at,
+        );
+        break;
+      case 'missedPen':
+        if (!sheet.player) return;
+        ok = await command('RECORD_MISSED_PENALTY', { side, playerId: sheet.player }, at);
+        break;
+      case 'shootout':
+        if (!sheet.player || !sheet.variant) return;
+        ok = await command(
+          'RECORD_SHOOTOUT_ATTEMPT',
+          { side, playerId: sheet.player, scored: sheet.variant === 'SCORED' },
+          at,
+        );
+        break;
     }
-    setPendingAction(null);
+    if (ok) setSheet(null);
   }
-  return (
-    <ScorerShell matchLabel={selection?.label || matchId || 'Football scorer'}>
-      <section id="match" className="scorer-section football-match-dashboard">
-        {match && view ? (
-          <>
-            <Card
-              className="football-match-result-card"
-              title="Match overview"
-              description="Live status, final result, and team comparison."
+
+  // ---- Derived display ----
+  const goalsFor = (side: Side) =>
+    (view?.goals ?? []).filter((goal) => goal.side === side && !cancelled.has(goal.sequence));
+  const scorerLine = (side: Side) => {
+    const byPlayer = new Map<string, string[]>();
+    for (const goal of goalsFor(side)) {
+      const id = goal.playerId ?? '';
+      const tag =
+        goal.type === 'RECORD_OWN_GOAL' ? ' OG' : goal.type === 'RECORD_PENALTY_GOAL' ? ' P' : '';
+      byPlayer.set(id, [
+        ...(byPlayer.get(id) ?? []),
+        `${minuteText(goal.minute, goal.phase)}${tag}`,
+      ]);
+    }
+    return [...byPlayer.entries()].map(([id, minutes]) => `${nameOf(id)} ${minutes.join(', ')}`);
+  };
+  const addedNow = active ? (view?.addedTime?.[phase] ?? 0) : 0;
+  const shootout = view?.shootout;
+  const showShootout = Boolean(shootout && (shootout.HOME.attempts || shootout.AWAY.attempts));
+  const level = view ? view.score.HOME === view.score.AWAY : false;
+  const resultText = view?.result
+    ? view.result.abandoned
+      ? 'Match abandoned'
+      : view.result.draw
+        ? 'Match drawn'
+        : `${teamName(view.result.winner ?? 'HOME')} win${view.result.decidedBy === 'PENALTIES' ? ' on penalties' : view.result.decidedBy === 'EXTRA_TIME' ? ' after extra time' : ''}`
+    : '';
+
+  const syncChip = offline.hasConflict ? (
+    <button type="button" className="cs-sync cs-sync--danger" onClick={() => setTab('sync')}>
+      Conflict
+    </button>
+  ) : !online ? (
+    <button type="button" className="cs-sync cs-sync--warning" onClick={() => setTab('sync')}>
+      Offline · {offline.pending.length} saved
+    </button>
+  ) : offline.pending.length || offline.syncing ? (
+    <span className="cs-sync cs-sync--warning">Syncing {offline.pending.length}</span>
+  ) : (
+    <span className="cs-sync cs-sync--ok">Live · synced</span>
+  );
+
+  // Primary period action for the current phase.
+  type Step = { label: string; run: () => void; tone?: 'danger'; hint?: string };
+  const steps: Step[] = [];
+  const ask = (title: string, body: string, action: string, type: FootballEventType) => () =>
+    setConfirm({ title, body, action, run: () => void command(type) });
+  const scoreText = view
+    ? `${teamShort('HOME')} ${view.score.HOME} – ${view.score.AWAY} ${teamShort('AWAY')}`
+    : '';
+  if (view) {
+    const lineupsReady = Boolean(view.lineups.HOME && view.lineups.AWAY);
+    if (phase === 'PRE_MATCH' && !lineupsReady)
+      steps.push({
+        label: 'Set the lineups',
+        hint: `Pick ${playersPerSide} starters, the goalkeeper and captain for each team.`,
+        run: () => setTab('lineups'),
+      });
+    else if (phase === 'PRE_MATCH')
+      steps.push({
+        label: 'Kick off',
+        hint: 'Starts the match clock.',
+        run: () => {
+          void (async () => {
+            if (view.status === 'CREATED' && (await command('START_MATCH')))
+              await command('START_FIRST_HALF');
+            else if (view.status === 'LIVE') await command('START_FIRST_HALF');
+          })();
+        },
+      });
+    if (phase === 'FIRST_HALF')
+      steps.push({
+        label: 'Half-time',
+        tone: 'danger',
+        run: ask(
+          'End the first half?',
+          `Half-time score: ${scoreText}.`,
+          'Half-time',
+          'END_FIRST_HALF',
+        ),
+      });
+    if (phase === 'HALF_TIME')
+      steps.push({ label: 'Start 2nd half', run: () => void command('START_SECOND_HALF') });
+    if (phase === 'SECOND_HALF')
+      steps.push({
+        label: 'Full-time',
+        tone: 'danger',
+        run: ask('End the second half?', `Score: ${scoreText}.`, 'Full-time', 'END_SECOND_HALF'),
+      });
+    if (phase === 'EXTRA_TIME_FIRST')
+      steps.push({
+        label: 'End ET 1st half',
+        tone: 'danger',
+        run: ask(
+          'End the first period of extra time?',
+          scoreText,
+          'End period',
+          'END_EXTRA_TIME_FIRST',
+        ),
+      });
+    if (phase === 'EXTRA_TIME_BREAK')
+      steps.push({
+        label: 'Start ET 2nd half',
+        run: () => void command('START_EXTRA_TIME_SECOND'),
+      });
+    if (phase === 'EXTRA_TIME_SECOND')
+      steps.push({
+        label: 'End extra time',
+        tone: 'danger',
+        run: ask('End extra time?', scoreText, 'End extra time', 'END_EXTRA_TIME'),
+      });
+    if (phase === 'FULL_TIME') {
+      if (
+        level &&
+        settings?.extraTimeEnabled &&
+        !view.clockSegments.some((s) => s.phase === 'EXTRA_TIME_FIRST')
+      )
+        steps.push({ label: 'Extra time', run: () => void command('START_EXTRA_TIME') });
+      if (level && settings?.penaltyShootoutEnabled)
+        steps.push({
+          label: 'Penalty shootout',
+          run: () => void command('START_PENALTY_SHOOTOUT'),
+        });
+      steps.push({
+        label: level ? 'Finish as a draw' : 'Finish match',
+        run: () =>
+          setConfirm({
+            title: 'Finish the match?',
+            body: `Final score ${teamShort('HOME')} ${view.score.HOME} – ${view.score.AWAY} ${teamShort('AWAY')}. The table updates straight away.`,
+            action: 'Finish match',
+            run: () => void command('COMPLETE_MATCH'),
+          }),
+      });
+    }
+    if (phase === 'SHOOTOUT' && shootout && shootout.HOME.scored !== shootout.AWAY.scored)
+      steps.push({
+        label: 'Finish match',
+        run: () =>
+          setConfirm({
+            title: 'Finish the shootout?',
+            body: `Penalties ${shootout.HOME.scored} – ${shootout.AWAY.scored}.`,
+            action: 'Finish match',
+            run: () => void command('COMPLETE_MATCH'),
+          }),
+      });
+  }
+
+  // ---- Screens ----
+  const board = view ? (
+    <section className="fs-board" aria-label="Score">
+      <div className="fs-board__phase">
+        <span className={view.clockRunning ? 'is-live' : undefined}>{PHASE_LABEL[phase]}</span>
+      </div>
+      <div className="fs-board__row">
+        {(['HOME', 'AWAY'] as const).map((side) => (
+          <div key={side} className={`fs-board__team fs-board__team--${side.toLowerCase()}`}>
+            <span className="fs-crest" style={{ background: teamColor(side) }} aria-hidden="true">
+              {teamShort(side).slice(0, 3)}
+            </span>
+            <strong>{teamName(side)}</strong>
+            {stats(side).redCards ? (
+              <span className="fs-board__reds" aria-label={`${stats(side).redCards} red cards`}>
+                {Array.from({ length: stats(side).redCards }, (_, index) => (
+                  <i key={index} />
+                ))}
+              </span>
+            ) : null}
+          </div>
+        ))}
+        <div className="fs-board__score">
+          <b>{view.score.HOME}</b>
+          <span>–</span>
+          <b>{view.score.AWAY}</b>
+        </div>
+      </div>
+      <div className="fs-board__clock">
+        <strong>
+          {['PRE_MATCH', 'COMPLETED', 'ABANDONED'].includes(phase) && !view.clockSeconds
+            ? '00:00'
+            : view.clock.padStart(5, '0')}
+        </strong>
+        {addedNow ? <em>+{addedNow}</em> : null}
+        {showShootout && shootout ? (
+          <small>
+            Pens {shootout.HOME.scored} – {shootout.AWAY.scored}
+          </small>
+        ) : null}
+      </div>
+      <div className="fs-board__scorers">
+        {(['HOME', 'AWAY'] as const).map((side) => (
+          <ul key={side}>
+            {scorerLine(side).map((line) => (
+              <li key={line}>⚽ {line}</li>
+            ))}
+          </ul>
+        ))}
+      </div>
+      {resultText ? <p className="fs-board__result">{resultText}</p> : null}
+    </section>
+  ) : null;
+
+  const controls = view ? (
+    <section className="fs-controls" aria-label="Match control">
+      {steps.length ? (
+        <div className="fs-steps">
+          {steps.map((step, index) => (
+            <Button
+              key={step.label}
+              variant={
+                step.tone === 'danger' || (index === steps.length - 1 && steps.length > 1)
+                  ? 'outline'
+                  : 'primary'
+              }
+              disabled={blocked}
+              onClick={step.run}
             >
-              <div className="football-result-hero">
-                <span>
-                  <Badge
-                    tone={
-                      view.status === 'COMPLETED'
-                        ? 'success'
-                        : view.status === 'LIVE'
-                          ? 'live'
-                          : 'neutral'
-                    }
-                  >
-                    {view.status}
-                  </Badge>
-                  <small>{view.phase.replaceAll('_', ' ')}</small>
-                </span>
-                <strong>
-                  {view.score.HOME}–{view.score.AWAY}
-                </strong>
-                <span>
-                  <small>{view.result ? 'Result' : 'Match state'}</small>
-                  <b>
-                    {winnerName ?? (view.status === 'LIVE' ? 'In progress' : 'Awaiting result')}
-                  </b>
-                </span>
-              </div>
-
-              <div className="football-team-comparison">
-                {(['HOME', 'AWAY'] as const).map((side) => {
-                  const team = side === 'HOME' ? homeTeam : awayTeam;
-                  return (
-                    <div key={side}>
-                      <span className="football-team-badge">
-                        {teamInitials(team?.name ?? side)}
-                      </span>
-                      <span>
-                        <small>{side}</small>
-                        <strong>{team?.name ?? `${side} team`}</strong>
-                      </span>
-                      <span className="football-team-comparison__numbers">
-                        <b>{view.score[side]}</b>
-                        <small>
-                          {view.cards.filter((entry) => entry.side === side).length} cards ·{' '}
-                          {view.substitutions.filter((entry) => entry.side === side).length} subs
-                        </small>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="football-result-meta">
-                <span>
-                  <small>Decision</small>
-                  <strong>{view.result?.decidedBy?.replaceAll('_', ' ') ?? 'Pending'}</strong>
-                </span>
-                <span>
-                  <small>Match clock</small>
-                  <strong>{view.clock}</strong>
-                </span>
-                <span>
-                  <small>Shootout</small>
-                  <strong>
-                    {view.shootout.HOME.attempts || view.shootout.AWAY.attempts
-                      ? `${view.shootout.HOME.scored}–${view.shootout.AWAY.scored}`
-                      : 'Not required'}
-                  </strong>
-                </span>
-              </div>
-
-              <Button variant="outline" disabled={busy} onClick={() => void load()}>
-                Reload authoritative match
-              </Button>
-            </Card>
-
-            <Card
-              className="football-match-report-card"
-              title="Performance report"
-              description="Calculated from authoritative goals, assists, cards, penalties, and shootout events."
-            >
-              <div className="football-report-stats">
-                <div>
-                  <small>Goals</small>
-                  <strong>{view.goals.length}</strong>
-                </div>
-                <div>
-                  <small>Cards</small>
-                  <strong>{totalCards}</strong>
-                </div>
-                <div>
-                  <small>Subs</small>
-                  <strong>{totalSubstitutions}</strong>
-                </div>
-                <div>
-                  <small>Penalties</small>
-                  <strong>{totalPenalties}</strong>
-                </div>
-                <div>
-                  <small>Timeline events</small>
-                  <strong>{view.timeline.length}</strong>
-                </div>
-              </div>
-
-              <div className="football-player-of-match">
-                <span className="football-player-of-match__mark" aria-hidden="true">
-                  ★
-                </span>
-                <span>
-                  <small>
-                    {view.status === 'COMPLETED' ? 'Man of the match' : 'Current best performer'}
-                  </small>
-                  <strong>{bestPerformer?.name ?? 'Awaiting player contributions'}</strong>
-                  <span>
-                    {bestPerformer
-                      ? `${bestPerformer.side === 'HOME' ? homeTeam?.name : awayTeam?.name} · ${bestPerformer.goals} goals · ${bestPerformer.assists} assists`
-                      : 'Goals and assists will determine the performance ranking.'}
-                  </span>
-                </span>
-                {bestPerformer ? <b>{bestPerformer.rating} pts</b> : null}
-              </div>
-
-              <div className="football-performer-list">
-                <div className="football-performer-list__heading">
-                  <span>
-                    <small>Leaderboard</small>
-                    <strong>Top performers</strong>
-                  </span>
-                  <small>Goals 5 pts · Assists 3 pts · Shootout 2 pts</small>
-                </div>
-                {topPerformers.length ? (
-                  topPerformers.slice(0, 5).map((player, index) => (
-                    <div className="football-performer-row" key={player.id}>
-                      <span>{index + 1}</span>
-                      <span>
-                        <strong>{player.name}</strong>
-                        <small>{player.side === 'HOME' ? homeTeam?.name : awayTeam?.name}</small>
-                      </span>
-                      <span className="football-performer-row__contributions">
-                        {player.goals ? <small>{player.goals} G</small> : null}
-                        {player.assists ? <small>{player.assists} A</small> : null}
-                        {player.shootoutGoals ? <small>{player.shootoutGoals} SO</small> : null}
-                        <b>{player.rating}</b>
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p>No ranked player contributions yet.</p>
-                )}
-              </div>
-            </Card>
-          </>
-        ) : (
-          <Card
-            title={selection ? 'Selected football match' : 'Football match'}
-            description={
-              selection
-                ? 'Opened from the organizer dashboard. Reload the authoritative match state.'
-                : 'Load a real organizer fixture and its active rosters.'
-            }
+              {step.label}
+            </Button>
+          ))}
+          {steps[0]?.hint ? <small>{steps[0].hint}</small> : null}
+        </div>
+      ) : null}
+      {active ? (
+        <div className="fs-clockbar">
+          <Button
+            variant="outline"
+            disabled={blocked}
+            onClick={() => void command(view.clockRunning ? 'PAUSE_CLOCK' : 'RESUME_CLOCK')}
           >
-            {selection ? (
-              <div className="scorer-selected-match">
-                <strong>{selection.label || selection.matchId}</strong>
-                <Button variant="outline" disabled={busy} onClick={() => void load()}>
-                  Reload match
-                </Button>
-              </div>
-            ) : (
-              <div className="scorer-setup">
-                <input
-                  aria-label="Organization ID"
-                  placeholder="Organization ID"
-                  value={organizationId}
-                  onChange={(event) => setOrganizationId(event.target.value)}
-                />
-                <input
-                  aria-label="Tournament ID"
-                  placeholder="Tournament ID"
-                  value={tournamentId}
-                  onChange={(event) => setTournamentId(event.target.value)}
-                />
-                <input
-                  aria-label="Match ID"
-                  placeholder="Match ID"
-                  value={matchId}
-                  onChange={(event) => setMatchId(event.target.value)}
-                />
-                <Button disabled={busy} onClick={() => void load()}>
-                  Load football match
-                </Button>
-              </div>
-            )}
-          </Card>
-        )}
-      </section>
+            {view.clockRunning ? 'Ⅱ Pause clock' : '▶ Resume clock'}
+          </Button>
+          <div className="fs-added" role="group" aria-label="Added time">
+            <span>Added</span>
+            {[1, 2, 3, 4, 5].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                aria-pressed={addedNow === minutes}
+                disabled={blocked}
+                onClick={() => void command('SET_ADDED_TIME', { minutes })}
+              >
+                +{minutes}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  ) : null;
 
-      <section id="score" className="scorer-section scorer-score-section football-score-workspace">
-        <section
-          className="scorer-score-card scorer-score-card--football"
-          aria-label="Football score"
-        >
-          <div className="football-team-score football-team-score--home">
-            <span className="football-team-badge" aria-hidden="true">
-              {teamInitials(homeTeam?.name ?? 'Home')}
-            </span>
-            <span className="football-team-copy">
-              <small>Home</small>
-              <span>{homeTeam?.name ?? 'Home team'}</span>
-            </span>
-            <strong>{view?.score.HOME ?? 0}</strong>
+  const pad =
+    view && !['PRE_MATCH', 'COMPLETED', 'ABANDONED'].includes(phase) ? (
+      phase === 'SHOOTOUT' ? (
+        <section className="cs-pad fs-pad" aria-label="Penalty shootout">
+          <div className="fs-shootout">
+            {(['HOME', 'AWAY'] as const).map((side) => (
+              <div key={side}>
+                <strong>{teamShort(side)}</strong>
+                <span className="fs-shootout__kicks">
+                  {(view.timeline ?? [])
+                    .filter(
+                      (entry) => entry.type === 'RECORD_SHOOTOUT_ATTEMPT' && entry.side === side,
+                    )
+                    .map((entry) => (
+                      <i
+                        key={entry.sequence}
+                        className={entry.payload.scored ? 'is-scored' : 'is-missed'}
+                      />
+                    ))}
+                </span>
+                <b>{shootout?.[side].scored ?? 0}</b>
+              </div>
+            ))}
           </div>
-          <div className="football-clock-module">
-            <span className="football-period-tag">
-              {view?.phase.replaceAll('_', ' ') ?? 'PRE MATCH'}
-            </span>
-            <strong>{view?.clock ?? '0:00'}</strong>
-            <small>{view?.clockRunning ? 'Clock running' : 'Clock stopped'}</small>
+          <div className="fs-pad__grid fs-pad__grid--two">
+            {(['HOME', 'AWAY'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                className="cs-key fs-key fs-key--goal"
+                disabled={blocked}
+                onClick={() => open('shootout', '', side)}
+              >
+                {teamShort(side)}
+                <small>penalty kick</small>
+              </button>
+            ))}
           </div>
-          <div className="football-team-score football-team-score--away">
-            <strong>{view?.score.AWAY ?? 0}</strong>
-            <span className="football-team-copy">
-              <small>Away</small>
-              <span>{awayTeam?.name ?? 'Away team'}</span>
-            </span>
-            <span className="football-team-badge" aria-hidden="true">
-              {teamInitials(awayTeam?.name ?? 'Away')}
+        </section>
+      ) : (
+        <section className="cs-pad fs-pad" aria-label="Record match event">
+          <div className="fs-pad__grid">
+            <button
+              type="button"
+              className="cs-key fs-key fs-key--goal fs-key--wide"
+              disabled={blocked || !active}
+              onClick={() => open('goal', 'GOAL')}
+            >
+              ⚽ GOAL
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key fs-key--yellow"
+              disabled={blocked || !active}
+              onClick={() => open('card', 'YELLOW')}
+            >
+              <i className="fs-card fs-card--y" aria-hidden="true" />
+              <small>yellow</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key fs-key--red"
+              disabled={blocked || !active}
+              onClick={() => open('card', 'RED')}
+            >
+              <i className="fs-card fs-card--r" aria-hidden="true" />
+              <small>red</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key"
+              disabled={blocked || !active}
+              onClick={() => open('sub')}
+            >
+              ⇄<small>sub</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key"
+              disabled={blocked || !active}
+              onClick={() => open('shot', 'ON_TARGET')}
+            >
+              ◎<small>shot</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key"
+              disabled={blocked || !active}
+              onClick={() => open('corner')}
+            >
+              ⚑<small>corner</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key"
+              disabled={blocked || !active}
+              onClick={() => open('foul')}
+            >
+              ✋<small>foul</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key fs-key--wide"
+              disabled={blocked || !active}
+              onClick={() => open('offside')}
+            >
+              ⚐<small>offside</small>
+            </button>
+            <button
+              type="button"
+              className="cs-key fs-key fs-key--wide"
+              disabled={blocked || !active}
+              onClick={() => open('missedPen')}
+            >
+              ✕<small>pen miss</small>
+            </button>
+          </div>
+          <div className="cs-pad__bar">
+            <Button
+              variant="outline"
+              disabled={blocked || !undoable}
+              onClick={() =>
+                undoable &&
+                setConfirm({
+                  title: 'Undo last action?',
+                  body: describe(undoable),
+                  action: 'Undo',
+                  danger: true,
+                  run: () => void command('CANCEL_EVENT', { targetSequence: undoable.sequence }),
+                })
+              }
+            >
+              ↶ Undo
+            </Button>
+            <span className="cs-pad__last" aria-live="polite">
+              {undoTarget ? describe(undoTarget) : 'Tap an event the moment it happens.'}
             </span>
           </div>
         </section>
+      )
+    ) : null;
 
-        <Card
-          className="football-control-panel football-setup-panel"
-          title="Lineups and periods"
-          description="Complete each match step in order. The server validates every transition."
-        >
-          <div className="football-progress" aria-label="Match setup progress">
-            {setupSteps.map((step, index) => (
-              <div className="football-progress__part" key={step.label}>
-                <span
-                  className={`football-progress__node${step.complete ? ' is-done' : ''}${index === currentStepIndex ? ' is-current' : ''}`}
-                  title={step.label}
-                >
-                  {step.complete ? '✓' : index + 1}
-                </span>
-                {index < setupSteps.length - 1 ? (
-                  <span
-                    className={`football-progress__line${step.complete ? ' is-done' : ''}`}
-                    aria-hidden="true"
-                  />
-                ) : null}
-              </div>
-            ))}
-          </div>
-
-          <div className={`football-focus-card${currentStep ? '' : ' is-complete'}`} role="status">
-            <span className="football-focus-card__icon" aria-hidden="true">
-              {currentStep ? currentStepIndex + 1 : '✓'}
-            </span>
-            <span className="football-focus-card__copy">
-              <small>
-                {offline.hasConflict ? 'Action required' : currentStep ? 'Next up' : 'Ready'}
-              </small>
-              <strong>
-                {offline.hasConflict
-                  ? 'Resolve the rejected command'
-                  : (currentStep?.title ?? 'Regulation setup complete')}
-              </strong>
-              <span>
-                {offline.hasConflict
-                  ? (offline.conflictError ??
-                    'Discard the rejected command to continue from confirmed match state.')
-                  : (currentStep?.description ??
-                    'Continue with result or extra-time controls when required.')}
-              </span>
-            </span>
-            {offline.hasConflict ? (
-              <Button onClick={() => void offline.discardConflicts()}>Discard command</Button>
-            ) : currentStep ? (
-              <Button disabled={currentStep.disabled} onClick={currentStep.action}>
-                {currentStep.actionLabel}
-              </Button>
-            ) : null}
-          </div>
-
-          <div className="football-step-chips" aria-label="All match steps">
-            {setupSteps.map((step, index) => (
-              <span
-                className={`football-step-chip${step.complete ? ' is-done' : ''}${index === currentStepIndex ? ' is-current' : ''}`}
-                key={step.label}
-              >
-                <span>{step.complete ? '✓' : index + 1}</span>
-                {step.label}
-              </span>
-            ))}
-          </div>
-
-          <div className="football-finish-controls">
-            <div className="football-finish-controls__heading">
-              <span>
-                <small>Match finish</small>
-                <strong>Extra time, shootout & result</strong>
-              </span>
-              <Badge tone={view?.phase === 'FULL_TIME' ? 'warning' : 'neutral'}>
-                {view?.phase.replaceAll('_', ' ') ?? 'Not ready'}
-              </Badge>
-            </div>
-            <div className="football-finish-grid">
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'FULL_TIME'}
-                onClick={() => void command('START_EXTRA_TIME')}
-              >
-                Start extra time
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'EXTRA_TIME_FIRST'}
-                onClick={() => void command('END_EXTRA_TIME_FIRST')}
-              >
-                End ET first
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'EXTRA_TIME_BREAK'}
-                onClick={() => void command('START_EXTRA_TIME_SECOND')}
-              >
-                Start ET second
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'EXTRA_TIME_SECOND'}
-                onClick={() => void command('END_EXTRA_TIME')}
-              >
-                End extra time
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'FULL_TIME'}
-                onClick={() => void command('START_PENALTY_SHOOTOUT')}
-              >
-                Start shootout
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'SHOOTOUT'}
-                onClick={() => openPlayerAction('RECORD_SHOOTOUT_ATTEMPT', { scored: true })}
-              >
-                Shootout scored
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || view?.phase !== 'SHOOTOUT'}
-                onClick={() => openPlayerAction('RECORD_SHOOTOUT_ATTEMPT', { scored: false })}
-              >
-                Shootout missed
-              </Button>
-              <Button
-                disabled={actionBlocked || !view || !['FULL_TIME', 'SHOOTOUT'].includes(view.phase)}
-                onClick={() => void command('COMPLETE_MATCH')}
-              >
-                Complete match
-              </Button>
-              <Button
-                className="football-abandon-button"
-                variant="outline"
-                disabled={actionBlocked || !view || ['COMPLETED', 'ABANDONED'].includes(view.phase)}
-                onClick={() => void command('ABANDON_MATCH')}
-              >
-                Abandon match
-              </Button>
-            </div>
-          </div>
-
-          <div className="football-sub-controls">
-            <Button
-              className="football-clock-button"
-              variant="outline"
-              disabled={
-                actionBlocked ||
-                (!view?.clockRunning && !(view?.status === 'PAUSED' && activePeriod))
-              }
-              onClick={() => void command(view?.clockRunning ? 'PAUSE_CLOCK' : 'RESUME_CLOCK')}
-            >
-              <span className="football-clock-button__icon" aria-hidden="true">
-                {view?.clockRunning ? 'Ⅱ' : '▶'}
-              </span>
-              <span className="football-clock-button__label">
-                {view?.clockRunning ? 'Pause clock' : 'Resume clock'}
-              </span>
-            </Button>
-            <label className="football-added-time">
-              <span className="football-added-time__label">
-                <small>Period adjustment</small>
-                <strong>Added time</strong>
-              </span>
-              <span className="football-added-time__field">
-                <input
-                  aria-label="Added minutes"
-                  type="number"
-                  min="0"
-                  value={addedTime}
-                  onChange={(event) => setAddedTime(event.target.value)}
-                />
-                <span>min</span>
-              </span>
-              <Button
-                className="football-added-time__apply"
-                disabled={actionBlocked || !activePeriod}
-                onClick={() => void command('SET_ADDED_TIME', { minutes: Number(addedTime) })}
-              >
-                Apply
-              </Button>
-            </label>
-          </div>
-          <p
-            className={`football-operation-status${offline.hasConflict ? ' is-error' : ''}`}
-            aria-live="polite"
-          >
-            {offline.conflictError ?? status}
-          </p>
-        </Card>
-
-        <Card
-          className="football-control-panel football-events-panel"
-          title="Match events"
-          description="Tap an event. Its time is captured immediately, then choose the team and player."
-        >
-          <div className="scorer-action-grid">
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('RECORD_GOAL')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                G
-              </span>
-              GOAL
-            </button>
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('RECORD_OWN_GOAL')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                OG
-              </span>
-              OWN GOAL
-            </button>
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('RECORD_PENALTY_GOAL')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                P
-              </span>
-              PENALTY GOAL
-            </button>
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('RECORD_MISSED_PENALTY')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                ×
-              </span>
-              MISSED PEN
-            </button>
-            <button
-              className="scorer-action scorer-action--extra"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('GIVE_YELLOW_CARD')}
-            >
-              <span
-                className="football-event-icon football-event-icon--yellow"
-                aria-hidden="true"
-              />
-              YELLOW
-            </button>
-            <button
-              className="scorer-action scorer-action--wicket"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('GIVE_SECOND_YELLOW')}
-            >
-              <span className="football-event-icon football-event-icon--cards" aria-hidden="true" />
-              2ND YELLOW
-            </button>
-            <button
-              className="scorer-action scorer-action--wicket"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('GIVE_RED_CARD')}
-            >
-              <span className="football-event-icon football-event-icon--red" aria-hidden="true" />
-              RED
-            </button>
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod}
-              onClick={() => openPlayerAction('SUBSTITUTE_PLAYER')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                ↔
-              </span>
-              SUBSTITUTE
-            </button>
-            <button
-              className="scorer-action"
-              disabled={actionBlocked || !activePeriod || !view?.goals.at(-1)}
-              onClick={() => openPlayerAction('RECORD_ASSIST')}
-            >
-              <span className="football-event-icon" aria-hidden="true">
-                A
-              </span>
-              ASSIST LAST GOAL
-            </button>
-          </div>
-          <div className="football-activity-log">
-            <h3>Recent activity</h3>
-            <div className="football-activity-list">
-              {view?.timeline.length ? (
-                [...view.timeline]
-                  .reverse()
-                  .slice(0, 6)
-                  .map((entry) => {
-                    const playerName = entry.playerId
-                      ? (playerNames.get(entry.playerId) ?? 'Unknown player')
-                      : entry.side === 'HOME'
-                        ? (homeTeam?.name ?? 'Home')
-                        : entry.side === 'AWAY'
-                          ? (awayTeam?.name ?? 'Away')
-                          : 'Match';
-                    const assistName = entry.relatedPlayerId
-                      ? playerNames.get(entry.relatedPlayerId)
-                      : undefined;
-                    return (
-                      <div className="football-activity-item" key={entry.sequence}>
-                        <time>{entry.minute}&apos;</time>
-                        <span>
-                          {eventShortLabels[entry.type] ?? entry.type.replaceAll('_', ' ')}
-                        </span>
-                        <span className="football-activity-person">
-                          <strong>
-                            {playerName}
-                            {assistName ? (
-                              <>
-                                {' '}
-                                <small className="football-inline-assist">
-                                  (Assist: {assistName})
-                                </small>
-                              </>
-                            ) : null}
-                          </strong>
-                        </span>
-                      </div>
-                    );
-                  })
-              ) : (
-                <p>No match events recorded yet.</p>
-              )}
-            </div>
-          </div>
-        </Card>
-      </section>
-
-      <section id="more" className="scorer-section">
-        <Card
-          title="Scorer session and offline safety"
-          description="Review synchronization, recovery, and the writable scorer lease."
-        >
-          <div className="scorer-offline-status">
-            <Badge tone={offline.leaseOwned ? 'success' : 'warning'}>
-              {offline.leaseOwned ? 'Primary writable scorer' : 'Read-only secondary tab'}
-            </Badge>
-            <Badge
-              tone={offline.hasConflict ? 'danger' : offline.pending.length ? 'warning' : 'success'}
-            >
-              {offline.hasConflict
-                ? 'Conflict needs review'
-                : `${offline.pending.length} pending command${offline.pending.length === 1 ? '' : 's'}`}
-            </Badge>
-          </div>
-          <div className="scorer-dialog-actions">
-            <Button
-              variant="outline"
-              disabled={!offline.pending.length || offline.syncing || offline.hasConflict}
-              onClick={() => void offline.synchronize()}
-            >
-              Retry synchronization
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!offline.pending.length}
-              onClick={offline.exportRecovery}
-            >
-              Export recovery file
-            </Button>
-            {offline.hasConflict ? (
-              <>
-                <Button variant="outline" onClick={() => void offline.discardConflicts()}>
-                  Discard rejected command
-                </Button>
-                <Button variant="outline" onClick={() => void offline.resolveConflict()}>
-                  Reload and retry after review
-                </Button>
-              </>
-            ) : null}
-          </div>
-          <div className="scorer-footer-actions">
-            <p aria-live="polite">{status}</p>
-            <Badge tone={busy || offline.syncing ? 'warning' : 'success'}>
-              {busy || offline.syncing
-                ? 'Synchronizing…'
-                : `${events.length} synchronized · ${offline.pending.length} pending`}
-            </Badge>
-          </div>
-        </Card>
-      </section>
-
-      <section id="timeline" className="scorer-section">
-        <Card
-          className="football-timeline-panel"
-          title="Match timeline"
-          description="A chronological match log with player names, teams, assists, and score progression."
-        >
-          <div className="football-timeline-summary" aria-label="Match event summary">
-            <div>
-              <small>Score</small>
-              <strong>
-                {view?.score.HOME ?? 0}–{view?.score.AWAY ?? 0}
-              </strong>
-            </div>
-            <div>
-              <small>Goals</small>
-              <strong>{view?.goals.length ?? 0}</strong>
-            </div>
-            <div>
-              <small>Cards</small>
-              <strong>{totalCards}</strong>
-            </div>
-            <div>
-              <small>Substitutions</small>
-              <strong>{totalSubstitutions}</strong>
-            </div>
-            <div>
-              <small>Penalties</small>
-              <strong>{totalPenalties}</strong>
-            </div>
-            <div>
-              <small>Clock</small>
-              <strong>{view?.clock ?? '0:00'}</strong>
-            </div>
-          </div>
-
-          <div className="football-correction-bar">
-            <span>
-              <small>Audit-safe corrections</small>
-              <strong>
-                {events.length
-                  ? `Last source event #${events.at(-1)?.sequence}: ${events.at(-1)?.eventType.replaceAll('_', ' ')}`
-                  : 'No source event available'}
-              </strong>
-            </span>
-            <div>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || !events.length}
-                onClick={() =>
-                  void command('CANCEL_EVENT', { targetSequence: events.at(-1)?.sequence })
-                }
-              >
-                Cancel last event
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionBlocked || !events.length}
-                onClick={() => openPlayerAction('CORRECT_LAST_GOAL')}
-              >
-                Correct last as goal
-              </Button>
-            </div>
-          </div>
-
-          <div className="football-timeline-list" aria-label="Match events">
-            {timelineEntries.length ? (
-              timelineEntries.map((entry) => {
-                const visual = eventVisual(entry.type);
-                const playerName = entry.playerId
-                  ? (playerNames.get(entry.playerId) ?? 'Unknown player')
-                  : 'Match event';
-                const relatedName = entry.relatedPlayerId
-                  ? (playerNames.get(entry.relatedPlayerId) ?? 'Unknown player')
-                  : undefined;
-                const teamName =
-                  entry.side === 'HOME'
-                    ? (homeTeam?.name ?? 'Home')
-                    : entry.side === 'AWAY'
-                      ? (awayTeam?.name ?? 'Away')
-                      : 'Match';
-                return (
-                  <article
-                    className={`football-timeline-row football-timeline-row--${visual.tone}`}
-                    key={entry.sequence}
-                  >
-                    <time>{entry.minute}&apos;</time>
-                    <span className="football-timeline-row__icon" aria-hidden="true">
-                      {visual.icon}
-                    </span>
-                    <span className="football-timeline-row__copy">
-                      <small>
-                        {eventShortLabels[entry.type] ?? entry.type.replaceAll('_', ' ')}
-                      </small>
-                      <strong>
-                        {entry.type === 'SUBSTITUTE_PLAYER' && relatedName
-                          ? `${relatedName} on · ${playerName} off`
-                          : playerName}
-                        {entry.type !== 'SUBSTITUTE_PLAYER' && relatedName ? (
-                          <>
-                            {' '}
-                            <small className="football-inline-assist">
-                              (Assist: {relatedName})
-                            </small>
-                          </>
-                        ) : null}
-                      </strong>
-                      <span>{teamName}</span>
-                    </span>
-                    <span className="football-timeline-row__score">
-                      {scoreBySequence.get(entry.sequence)}
-                    </span>
-                  </article>
-                );
-              })
-            ) : (
-              <div className="football-timeline-empty">
-                <strong>No match activity yet</strong>
-                <span>Goals, cards, penalties and substitutions will appear here.</span>
-              </div>
-            )}
-          </div>
-        </Card>
-      </section>
-
-      <AlertDialog
-        open={Boolean(pendingAction)}
-        onOpenChange={(open) => {
-          if (!open) setPendingAction(null);
-        }}
-        title={pendingActionLabel}
-        description={`Event time captured at ${pendingAction?.clock ?? view?.clock ?? '0:00'}. Select the team and player to confirm.`}
-      >
-        <div className="football-event-picker">
-          <div className="football-team-tabs" role="tablist" aria-label="Select team">
-            {match?.participants.map((participant) => {
-              const assistSide = view?.goals.at(-1)?.side;
-              const disabled =
-                pendingAction?.type === 'RECORD_ASSIST' && participant.side !== assistSide;
-              return (
-                <button
-                  type="button"
-                  role="tab"
-                  key={participant.side}
-                  disabled={disabled}
-                  aria-selected={selectedSide === participant.side}
-                  onClick={() => {
-                    setSelectedSide(participant.side);
-                    setSelectedPlayer('');
-                    setRelatedPlayer('');
+  const statRows: Array<[string, keyof TeamStats | 'goals']> = [
+    ['Goals', 'goals'],
+    ['Shots', 'shots'],
+    ['On target', 'shotsOnTarget'],
+    ['Corners', 'corners'],
+    ['Fouls', 'fouls'],
+    ['Offsides', 'offsides'],
+    ['Saves', 'saves'],
+    ['Yellow cards', 'yellowCards'],
+    ['Red cards', 'redCards'],
+  ];
+  const statsPanel = view ? (
+    <Panel title="Match stats" subtitle={`${teamShort('HOME')} vs ${teamShort('AWAY')}`}>
+      <div className="fs-stats">
+        {statRows.map(([label, key]) => {
+          const home = key === 'goals' ? view.score.HOME : stats('HOME')[key];
+          const away = key === 'goals' ? view.score.AWAY : stats('AWAY')[key];
+          const total = home + away;
+          return (
+            <div key={key} className="fs-stat">
+              <b>{home}</b>
+              <span>{label}</span>
+              <b>{away}</b>
+              <div className="fs-stat__bar" aria-hidden="true">
+                <i
+                  style={{
+                    width: `${total ? (home / total) * 100 : 50}%`,
+                    background: teamColor('HOME'),
                   }}
-                >
-                  <small>{participant.side === 'HOME' ? 'Home' : 'Away'}</small>
-                  <strong>{participant.team.name}</strong>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="football-event-picker__heading">
-            <span>
-              {pendingAction?.type === 'SUBSTITUTE_PLAYER' ? 'Player going off' : 'Player'}
-            </span>
-            <strong>{selectedTeam?.name ?? selectedSide}</strong>
-          </div>
-          <div className="football-player-list" role="listbox" aria-label="Select player">
-            {eligiblePlayers.length ? (
-              eligiblePlayers.map((player) => (
-                <button
-                  type="button"
-                  role="option"
-                  key={player.id}
-                  aria-selected={selectedPlayer === player.id}
-                  onClick={() => setSelectedPlayer(player.id)}
-                >
-                  <span>{player.displayName.slice(0, 1).toUpperCase()}</span>
-                  <strong>{player.displayName}</strong>
-                </button>
-              ))
-            ) : (
-              <p className="football-player-list__empty">No eligible players for this event.</p>
-            )}
-          </div>
-
-          {pendingAction?.type === 'SUBSTITUTE_PLAYER' ? (
-            <>
-              <div className="football-event-picker__heading">
-                <span>Player coming on</span>
-                <strong>{selectedTeam?.name ?? selectedSide}</strong>
+                />
+                <i
+                  style={{
+                    width: `${total ? (away / total) * 100 : 50}%`,
+                    background: teamColor('AWAY'),
+                  }}
+                />
               </div>
-              <div className="football-player-list" role="listbox" aria-label="Select substitute">
-                {substitutePlayers.length ? (
-                  substitutePlayers.map((player) => (
-                    <button
-                      type="button"
-                      role="option"
-                      key={player.id}
-                      aria-selected={relatedPlayer === player.id}
-                      onClick={() => setRelatedPlayer(player.id)}
-                    >
-                      <span>{player.displayName.slice(0, 1).toUpperCase()}</span>
-                      <strong>{player.displayName}</strong>
-                    </button>
-                  ))
-                ) : (
-                  <p className="football-player-list__empty">No substitutes are available.</p>
-                )}
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  ) : null;
+
+  const timelineRows = [...(view?.timeline ?? [])].reverse();
+  let running = { HOME: 0, AWAY: 0 };
+  const scoreAt = new Map<number, string>();
+  for (const entry of view?.timeline ?? []) {
+    if (
+      ['RECORD_GOAL', 'RECORD_OWN_GOAL', 'RECORD_PENALTY_GOAL'].includes(entry.type) &&
+      entry.side
+    )
+      running = { ...running, [entry.side]: running[entry.side] + 1 };
+    scoreAt.set(entry.sequence, `${running.HOME}–${running.AWAY}`);
+  }
+  const timeline = (
+    <Panel title="Match timeline" subtitle="Newest first. Tap Remove to delete a wrong entry.">
+      {timelineRows.length ? (
+        <ol className="fs-timeline">
+          {timelineRows.map((entry) => {
+            const goal = ['RECORD_GOAL', 'RECORD_OWN_GOAL', 'RECORD_PENALTY_GOAL'].includes(
+              entry.type,
+            );
+            const card = entry.type.includes('YELLOW') || entry.type === 'GIVE_RED_CARD';
+            const sub = entry.type === 'SUBSTITUTE_PLAYER';
+            const removable = canRemove(entry.sequence);
+            return (
+              <li
+                key={entry.sequence}
+                className={`fs-timeline__row is-${entry.side?.toLowerCase() ?? 'match'}`}
+              >
+                <time>{minuteText(entry.minute, entry.phase)}</time>
+                <span
+                  className={`fs-icon ${goal ? 'fs-icon--goal' : card ? (entry.type === 'GIVE_YELLOW_CARD' ? 'fs-icon--yellow' : 'fs-icon--red') : sub ? 'fs-icon--sub' : ''}`}
+                  aria-hidden="true"
+                >
+                  {goal ? '⚽' : sub ? '⇄' : card ? '' : '•'}
+                </span>
+                <span className="fs-timeline__copy">
+                  <strong>
+                    {sub
+                      ? `${nameOf(entry.relatedPlayerId)} ↑  ${nameOf(entry.playerId)} ↓`
+                      : entry.type === 'RECORD_SHOOTOUT_ATTEMPT'
+                        ? `${nameOf(entry.playerId)} · ${entry.payload.scored ? 'scored' : 'missed'}`
+                        : nameOf(entry.playerId) || EVENT_LABEL[entry.type]}
+                  </strong>
+                  <small>
+                    {EVENT_LABEL[entry.type]}
+                    {entry.side ? ` · ${teamShort(entry.side)}` : ''}
+                    {goal && entry.relatedPlayerId
+                      ? ` · assist ${nameOf(entry.relatedPlayerId)}`
+                      : ''}
+                  </small>
+                </span>
+                {goal ? <b className="fs-timeline__score">{scoreAt.get(entry.sequence)}</b> : null}
+                {removable ? (
+                  <button
+                    type="button"
+                    className="fs-remove"
+                    disabled={blocked}
+                    onClick={() =>
+                      setConfirm({
+                        title: 'Remove this entry?',
+                        body: `${EVENT_LABEL[entry.type]} ${nameOf(entry.playerId)} (${minuteText(entry.minute, entry.phase)}). The score and stats are recalculated.`,
+                        action: 'Remove',
+                        danger: true,
+                        run: () => void command('CANCEL_EVENT', { targetSequence: entry.sequence }),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="cs-empty">Goals, cards and substitutions appear here.</p>
+      )}
+    </Panel>
+  );
+
+  const players = (['HOME', 'AWAY'] as const).flatMap((side) =>
+    (view?.lineups[side] ? [...view.lineups[side].starters, ...view.lineups[side].substitutes] : [])
+      .map((id) => {
+        const goals = (view?.goals ?? []).filter(
+          (goal) => goal.playerId === id && goal.type !== 'RECORD_OWN_GOAL',
+        ).length;
+        const assists = (view?.goals ?? []).filter((goal) => goal.relatedPlayerId === id).length;
+        const yellow = (view?.cards ?? []).filter(
+          (c) => c.playerId === id && c.type === 'GIVE_YELLOW_CARD',
+        ).length;
+        const red = sentOff.has(id) ? 1 : 0;
+        return { id, side, goals, assists, yellow, red };
+      })
+      .filter((row) => row.goals || row.assists || row.yellow || row.red),
+  );
+  const playersPanel = players.length ? (
+    <Panel title="Player contributions">
+      <table className="cs-table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>G</th>
+            <th>A</th>
+            <th>YC</th>
+            <th>RC</th>
+          </tr>
+        </thead>
+        <tbody>
+          {players
+            .sort((a, b) => b.goals - a.goals || b.assists - a.assists)
+            .map((row) => (
+              <tr key={row.id}>
+                <th scope="row">
+                  {playerLabel(row.id)} <small className="cs-muted">{teamShort(row.side)}</small>
+                </th>
+                <td>
+                  <b>{row.goals || '—'}</b>
+                </td>
+                <td>{row.assists || '—'}</td>
+                <td>{row.yellow || '—'}</td>
+                <td>{row.red || '—'}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </Panel>
+  ) : null;
+
+  const confirmed = view?.lineups[lineupSide];
+  const lineups = (
+    <div className="cs-stack">
+      <Segmented
+        label="Team"
+        value={lineupSide}
+        onChange={setLineupSide}
+        options={(['HOME', 'AWAY'] as const).map((side) => ({
+          value: side,
+          label: (
+            <>
+              {teamName(side)} {view?.lineups[side] ? '✓' : ''}
+            </>
+          ),
+        }))}
+      />
+      {confirmed ? (
+        <Panel
+          tone="success"
+          title={`${teamName(lineupSide)} lineup`}
+          subtitle={`${confirmed.starters.length} starters · ${confirmed.substitutes.length} on the bench · subs used ${subsUsed(lineupSide)}/${settings?.substitutionLimit ?? 0}`}
+        >
+          <ol className="fs-lineup">
+            {confirmed.starters.map((id) => (
+              <li key={id} className={sentOff.has(id) ? 'is-off' : undefined}>
+                <span className="fs-number">{numberOf(id) ?? '–'}</span>
+                <strong>{nameOf(id)}</strong>
+                {confirmed.goalkeeperId === id ? <em>GK</em> : null}
+                {confirmed.captainId === id ? <em className="is-captain">C</em> : null}
+                {(yellowCount[id] ?? 0) > 0 ? <i className="fs-card fs-card--y" /> : null}
+                {sentOff.has(id) ? <i className="fs-card fs-card--r" /> : null}
+              </li>
+            ))}
+          </ol>
+          {confirmed.substitutes.length ? (
+            <>
+              <h3 className="fs-subhead">Bench</h3>
+              <ol className="fs-lineup fs-lineup--bench">
+                {confirmed.substitutes.map((id) => (
+                  <li key={id}>
+                    <span className="fs-number">{numberOf(id) ?? '–'}</span>
+                    <strong>{nameOf(id)}</strong>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+        </Panel>
+      ) : draft ? (
+        <Panel
+          title={`${teamName(lineupSide)}: starting ${playersPerSide}`}
+          subtitle={
+            lineupLocked
+              ? 'Lineups can only be set before kick-off.'
+              : `Tap players to pick the starters (${draft.starters.length}/${playersPerSide}). Everyone else goes on the bench.`
+          }
+        >
+          {rosterOf(lineupSide).length < playersPerSide ? (
+            <p className="cs-warning">
+              {teamName(lineupSide)} has only {rosterOf(lineupSide).length} players. Add players on
+              the team page first.
+            </p>
+          ) : null}
+          <PlayerChips
+            players={rosterOf(lineupSide).map((entry) => ({
+              id: entry.player.id,
+              name: entry.player.displayName,
+              meta: [
+                jerseyOf(entry) !== null ? `#${jerseyOf(entry)}` : '',
+                entry.roleLabel || entry.player.footballPosition || '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+                .replaceAll('_', ' ')
+                .toLowerCase(),
+              disabled:
+                lineupLocked ||
+                (!draft.starters.includes(entry.player.id) &&
+                  draft.starters.length >= playersPerSide),
+            }))}
+            selected={draft.starters}
+            labels={draft.starters.map(() => 'Starting')}
+            onSelect={toggleStarter}
+          />
+          {draft.starters.length ? (
+            <>
+              <h3 className="fs-subhead">Goalkeeper</h3>
+              <div className="cs-options cs-options--grid">
+                {draft.starters.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="cs-option"
+                    aria-pressed={draft.goalkeeperId === id}
+                    disabled={lineupLocked}
+                    onClick={() =>
+                      setDrafts((current) => ({
+                        ...current,
+                        [lineupSide]: { ...draft, goalkeeperId: id },
+                      }))
+                    }
+                  >
+                    {playerLabel(id)}
+                  </button>
+                ))}
+              </div>
+              <h3 className="fs-subhead">Captain</h3>
+              <div className="cs-options cs-options--grid">
+                {draft.starters.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="cs-option"
+                    aria-pressed={draft.captainId === id}
+                    disabled={lineupLocked}
+                    onClick={() =>
+                      setDrafts((current) => ({
+                        ...current,
+                        [lineupSide]: { ...draft, captainId: id },
+                      }))
+                    }
+                  >
+                    {playerLabel(id)}
+                  </button>
+                ))}
               </div>
             </>
           ) : null}
-
-          <div className="football-event-picker__actions">
-            <Button variant="outline" onClick={() => setPendingAction(null)}>
-              Cancel
-            </Button>
+          <div className="cs-cta">
             <Button
               disabled={
-                !selectedPlayer ||
-                (pendingAction?.type === 'SUBSTITUTE_PLAYER' && !relatedPlayer) ||
-                actionBlocked
+                blocked ||
+                lineupLocked ||
+                draft.starters.length !== playersPerSide ||
+                !draft.goalkeeperId
               }
-              onClick={() => void confirmPlayerAction()}
+              onClick={() => void confirmLineup(lineupSide)}
             >
-              {pendingActionLabel} at {pendingAction?.clock ?? view?.clock ?? '0:00'}
+              {draft.starters.length !== playersPerSide
+                ? `Pick ${playersPerSide - draft.starters.length} more`
+                : !draft.goalkeeperId
+                  ? 'Choose the goalkeeper'
+                  : `Confirm ${teamShort(lineupSide)} lineup`}
             </Button>
           </div>
+        </Panel>
+      ) : null}
+    </div>
+  );
+
+  const syncTab = (
+    <Panel title="Sync & safety" subtitle={status}>
+      <div className="fs-sync">
+        <span>
+          {offline.leaseOwned ? 'This phone is the scorer' : 'Read-only: another tab is scoring'}
+        </span>
+        <span>
+          {events.length} saved · {offline.pending.length} waiting to upload
+        </span>
+      </div>
+      {offline.conflictError ? <p className="cs-warning">{offline.conflictError}</p> : null}
+      <div className="cs-cta">
+        <Button
+          variant="outline"
+          disabled={!offline.pending.length || offline.syncing || offline.hasConflict}
+          onClick={() => void offline.synchronize()}
+        >
+          Upload now
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={() => void load()}>
+          Reload from server
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!offline.pending.length}
+          onClick={offline.exportRecovery}
+        >
+          Export backup
+        </Button>
+        {offline.hasConflict ? (
+          <Button variant="danger" onClick={() => void offline.discardConflicts()}>
+            Discard rejected action
+          </Button>
+        ) : null}
+        {view && !['COMPLETED', 'ABANDONED'].includes(view.phase) ? (
+          <Button
+            variant="danger"
+            disabled={blocked}
+            onClick={() =>
+              setConfirm({
+                title: 'Abandon this match?',
+                body: 'Use this only if the match cannot be finished (weather, crowd trouble). It will not count in the table.',
+                action: 'Abandon match',
+                danger: true,
+                run: () => void command('ABANDON_MATCH'),
+              })
+            }
+          >
+            Abandon match
+          </Button>
+        ) : null}
+      </div>
+    </Panel>
+  );
+
+  const liveTab = (
+    <div className="cs-score-layout">
+      <div className="cs-score-layout__main">
+        {board}
+        {controls}
+        {pad}
+        {offline.hasConflict ? (
+          <p className="cs-warning">
+            {offline.conflictError ?? 'An action was rejected.'}{' '}
+            <button type="button" className="cs-link" onClick={() => setTab('sync')}>
+              Review
+            </button>
+          </p>
+        ) : null}
+      </div>
+      <div className="cs-score-layout__side">
+        {statsPanel}
+        {playersPanel}
+      </div>
+    </div>
+  );
+
+  // ---- Sheet content ----
+  const sheetSide = sheet?.side || '';
+  const sheetTitle: Record<SheetKind, string> = {
+    goal: 'Goal',
+    card: sheet?.variant === 'RED' ? 'Red card' : 'Yellow card',
+    sub: 'Substitution',
+    shot: 'Shot',
+    corner: 'Corner',
+    foul: 'Foul',
+    offside: 'Offside',
+    missedPen: 'Missed penalty',
+    shootout: 'Penalty kick',
+  };
+  const needsPlayer = sheet
+    ? ['goal', 'card', 'sub', 'missedPen', 'shootout'].includes(sheet.kind)
+    : false;
+  const sheetReady = Boolean(
+    sheet &&
+    sheetSide &&
+    (!needsPlayer || sheet.player) &&
+    (sheet.kind !== 'sub' || sheet.related) &&
+    (sheet.kind !== 'shootout' || sheet.variant),
+  );
+  const pickerPlayers = (() => {
+    if (!sheet || !sheetSide) return [];
+    if (sheet.kind === 'goal' && sheet.variant === 'OWN') return onPitch(other(sheetSide));
+    if (sheet.kind === 'shootout')
+      return [...(view?.lineups[sheetSide]?.starters ?? [])].filter((id) => !sentOff.has(id));
+    return onPitch(sheetSide);
+  })();
+
+  return (
+    <ScorerShell
+      matchLabel={
+        selection?.label ||
+        (match ? `${teamShort('HOME')} vs ${teamShort('AWAY')}` : 'Football scorer')
+      }
+      status={syncChip}
+      navigation={false}
+    >
+      {!match || !view ? (
+        <Panel
+          title="Football match"
+          subtitle={busy ? 'Loading match…' : status}
+          actions={
+            <Button variant="outline" disabled={busy} onClick={() => void load()}>
+              Reload
+            </Button>
+          }
+        >
+          {selection ? null : (
+            <div className="cs-ids">
+              <input
+                aria-label="Organization ID"
+                placeholder="Organization ID"
+                value={organizationId}
+                onChange={(event) => setOrganizationId(event.target.value)}
+              />
+              <input
+                aria-label="Tournament ID"
+                placeholder="Tournament ID"
+                value={tournamentId}
+                onChange={(event) => setTournamentId(event.target.value)}
+              />
+              <input
+                aria-label="Match ID"
+                placeholder="Match ID"
+                value={matchId}
+                onChange={(event) => setMatchId(event.target.value)}
+              />
+            </div>
+          )}
+        </Panel>
+      ) : (
+        <>
+          <nav className="cs-tabs" aria-label="Scorer sections">
+            {(
+              [
+                ['live', 'Live'],
+                ['lineups', view.lineups.HOME && view.lineups.AWAY ? 'Lineups' : 'Lineups •'],
+                ['timeline', 'Timeline'],
+                ['stats', 'Stats'],
+                ['sync', offline.pending.length ? `Sync (${offline.pending.length})` : 'Sync'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-current={tab === value ? 'page' : undefined}
+                onClick={() => setTab(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {tab === 'live' ? (
+            liveTab
+          ) : tab === 'lineups' ? (
+            lineups
+          ) : tab === 'timeline' ? (
+            timeline
+          ) : tab === 'stats' ? (
+            <div className="cs-stack">
+              {statsPanel}
+              {playersPanel}
+            </div>
+          ) : (
+            syncTab
+          )}
+        </>
+      )}
+
+      <AlertDialog
+        open={Boolean(sheet)}
+        title={sheet ? `${sheetTitle[sheet.kind]} · ${sheet.clock}` : ''}
+        onOpenChange={(value) => {
+          if (!value) setSheet(null);
+        }}
+      >
+        {sheet ? (
+          <div className="fs-sheet">
+            <h3>
+              {sheet.kind === 'goal'
+                ? 'Goal for'
+                : sheet.kind === 'shootout'
+                  ? 'Kicking team'
+                  : 'Team'}
+            </h3>
+            <div className="fs-teams">
+              {(['HOME', 'AWAY'] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  aria-pressed={sheetSide === side}
+                  style={{ '--team': teamColor(side) } as React.CSSProperties}
+                  onClick={() => patch({ side, player: '', related: '' })}
+                >
+                  <span className="fs-crest" style={{ background: teamColor(side) }}>
+                    {teamShort(side).slice(0, 3)}
+                  </span>
+                  {teamName(side)}
+                </button>
+              ))}
+            </div>
+
+            {sheet.kind === 'goal' ? (
+              <Segmented
+                label="Goal type"
+                value={sheet.variant}
+                onChange={(variant) => patch({ variant, player: '', related: '' })}
+                options={[
+                  { value: 'GOAL', label: 'Open play' },
+                  { value: 'PENALTY', label: 'Penalty' },
+                  { value: 'OWN', label: 'Own goal' },
+                ]}
+              />
+            ) : null}
+            {sheet.kind === 'card' ? (
+              <Segmented
+                label="Card"
+                value={sheet.variant}
+                onChange={(variant) => patch({ variant })}
+                options={[
+                  { value: 'YELLOW', label: 'Yellow' },
+                  { value: 'RED', label: 'Straight red' },
+                ]}
+              />
+            ) : null}
+            {sheet.kind === 'shot' ? (
+              <Segmented
+                label="Shot outcome"
+                value={sheet.variant}
+                onChange={(variant) => patch({ variant })}
+                options={SHOT_OUTCOMES.map((option) => ({ ...option }))}
+              />
+            ) : null}
+
+            {sheetSide && sheet.kind !== 'corner' ? (
+              <>
+                <h3>
+                  {sheet.kind === 'goal'
+                    ? sheet.variant === 'OWN'
+                      ? `Own goal by (${teamShort(other(sheetSide))})`
+                      : 'Scorer'
+                    : sheet.kind === 'sub'
+                      ? 'Player off'
+                      : sheet.kind === 'shootout'
+                        ? 'Penalty taker'
+                        : 'Player'}{' '}
+                  {needsPlayer ? null : <small>optional</small>}
+                </h3>
+                <PlayerChips
+                  players={(sheet.player ? [sheet.player] : pickerPlayers).map((id) =>
+                    chip(
+                      id,
+                      sheet.kind === 'card' &&
+                        (yellowCount[id] ?? 0) > 0 &&
+                        sheet.variant === 'YELLOW'
+                        ? '2nd yellow'
+                        : undefined,
+                    ),
+                  )}
+                  selected={sheet.player ? [sheet.player] : []}
+                  labels={[sheet.kind === 'sub' ? 'Off' : 'Selected']}
+                  onSelect={(id) => patch({ player: sheet.player === id ? '' : id })}
+                />
+              </>
+            ) : null}
+
+            {sheet.kind === 'goal' && sheet.variant !== 'OWN' && sheet.player && sheetSide ? (
+              <>
+                <h3>
+                  Assist <small>optional</small>
+                </h3>
+                <PlayerChips
+                  players={(sheet.related ? [sheet.related] : onPitch(sheetSide))
+                    .filter((id) => id !== sheet.player)
+                    .map((id) => chip(id))}
+                  selected={sheet.related ? [sheet.related] : []}
+                  labels={['Assist']}
+                  empty="No team-mates on the pitch."
+                  onSelect={(id) => patch({ related: sheet.related === id ? '' : id })}
+                />
+              </>
+            ) : null}
+
+            {sheet.kind === 'sub' && sheetSide ? (
+              <>
+                <h3>
+                  Player on{' '}
+                  <small>
+                    {subsUsed(sheetSide)}/{settings?.substitutionLimit ?? 0} used
+                  </small>
+                </h3>
+                <PlayerChips
+                  players={(sheet.related ? [sheet.related] : bench(sheetSide)).map((id) =>
+                    chip(id),
+                  )}
+                  selected={sheet.related ? [sheet.related] : []}
+                  labels={['On']}
+                  empty="No substitutes left on the bench."
+                  onSelect={(id) => patch({ related: sheet.related === id ? '' : id })}
+                />
+              </>
+            ) : null}
+
+            {sheet.kind === 'card' &&
+            sheet.player &&
+            sheet.variant === 'YELLOW' &&
+            (yellowCount[sheet.player] ?? 0) > 0 ? (
+              <p className="cs-warning">Second yellow: {nameOf(sheet.player)} will be sent off.</p>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="cs-cta">
+          {sheet?.kind === 'shootout' ? (
+            <>
+              <Button
+                disabled={blocked || !sheetSide || !sheet.player}
+                onClick={() => {
+                  void (async () => {
+                    if (!sheet || !sheetSide) return;
+                    if (
+                      await command(
+                        'RECORD_SHOOTOUT_ATTEMPT',
+                        {
+                          side: sheetSide,
+                          playerId: sheet.player,
+                          scored: true,
+                        },
+                        sheet.occurredAt,
+                      )
+                    )
+                      setSheet(null);
+                  })();
+                }}
+              >
+                Scored
+              </Button>
+              <Button
+                variant="danger"
+                disabled={blocked || !sheetSide || !sheet.player}
+                onClick={() => {
+                  void (async () => {
+                    if (!sheet || !sheetSide) return;
+                    if (
+                      await command(
+                        'RECORD_SHOOTOUT_ATTEMPT',
+                        {
+                          side: sheetSide,
+                          playerId: sheet.player,
+                          scored: false,
+                        },
+                        sheet.occurredAt,
+                      )
+                    )
+                      setSheet(null);
+                  })();
+                }}
+              >
+                Missed / saved
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant={sheet?.kind === 'card' && sheet.variant === 'RED' ? 'danger' : 'primary'}
+              disabled={blocked || !sheetReady}
+              onClick={() => void recordSheet()}
+            >
+              {!sheetSide
+                ? 'Choose the team'
+                : needsPlayer && !sheet?.player
+                  ? sheet?.kind === 'sub'
+                    ? 'Choose the player going off'
+                    : 'Choose the player'
+                  : sheet?.kind === 'sub' && !sheet.related
+                    ? 'Choose the player coming on'
+                    : `Record ${sheet ? sheetTitle[sheet.kind].toLowerCase() : ''}`}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setSheet(null)}>
+            Cancel
+          </Button>
+        </div>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(confirm)}
+        title={confirm?.title ?? ''}
+        onOpenChange={(value) => {
+          if (!value) setConfirm(null);
+        }}
+      >
+        <p>{confirm?.body}</p>
+        <div className="cs-cta">
+          <Button
+            variant={confirm?.danger ? 'danger' : 'primary'}
+            onClick={() => {
+              confirm?.run();
+              setConfirm(null);
+            }}
+          >
+            {confirm?.action}
+          </Button>
+          <Button variant="outline" onClick={() => setConfirm(null)}>
+            Cancel
+          </Button>
         </div>
       </AlertDialog>
     </ScorerShell>

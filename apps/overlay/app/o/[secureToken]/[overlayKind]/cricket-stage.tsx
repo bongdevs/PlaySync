@@ -13,7 +13,7 @@ import {
 } from './cricket-graphics';
 
 /** Keeps the last graphic mounted briefly so it can animate out. */
-function usePresence<T>(value: T | null, ms = 450) {
+export function usePresence<T>(value: T | null, ms = 450) {
   const [shown, setShown] = useState<T | null>(value);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {

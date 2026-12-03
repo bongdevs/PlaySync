@@ -56,6 +56,15 @@ export class FootballService {
   }
 
   private state(match: SourceMatch, settings: FootballSettings) {
+    try {
+      return this.rebuildEvents(match, settings);
+    } catch {
+      // One corrupt match must not take the whole tournament table down.
+      return rebuild([], settings);
+    }
+  }
+
+  private rebuildEvents(match: SourceMatch, settings: FootballSettings) {
     return rebuild(
       match.events.map(
         (event) =>
@@ -131,12 +140,15 @@ export class FootballService {
       select: {
         teamId: true,
         shirtNumber: true,
+        jerseyNumber: true,
+        roleLabel: true,
         isCaptain: true,
+        isWicketkeeper: true,
         player: {
           select: { id: true, displayName: true, footballPosition: true, profilePhotoFileId: true },
         },
       },
-      orderBy: [{ teamId: 'asc' }, { shirtNumber: 'asc' }],
+      orderBy: [{ teamId: 'asc' }, { jerseyNumber: 'asc' }, { shirtNumber: 'asc' }],
     });
   }
 

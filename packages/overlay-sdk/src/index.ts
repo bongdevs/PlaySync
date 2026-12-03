@@ -181,7 +181,23 @@ export type OverlayScore = {
         clock: string;
         clockSeconds: number;
         clockRunning: boolean;
-        lineups: Partial<Record<'HOME' | 'AWAY', { starters: string[]; substitutes: string[] }>>;
+        /** Added minutes announced for the period being played (0 when none). */
+        addedTime?: number;
+        halfMinutes?: number;
+        extraTimeMinutes?: number;
+        playersPerSide?: number;
+        stats?: Record<'HOME' | 'AWAY', FootballTeamStats>;
+        lineups: Partial<
+          Record<
+            'HOME' | 'AWAY',
+            {
+              starters: string[];
+              substitutes: string[];
+              goalkeeperId?: string;
+              captainId?: string;
+            }
+          >
+        >;
         timeline: Array<{
           sequence: number;
           type: string;
@@ -189,6 +205,8 @@ export type OverlayScore = {
           playerId?: string;
           relatedPlayerId?: string;
           minute: number;
+          phase?: string;
+          payload?: Record<string, unknown>;
         }>;
         shootout: Record<'HOME' | 'AWAY', { scored: number; attempts: number }>;
         result?: {
@@ -198,6 +216,16 @@ export type OverlayScore = {
         };
       }
     | undefined;
+};
+export type FootballTeamStats = {
+  shots: number;
+  shotsOnTarget: number;
+  corners: number;
+  fouls: number;
+  offsides: number;
+  saves: number;
+  yellowCards: number;
+  redCards: number;
 };
 export type OverlaySnapshot = {
   overlayId: string;
@@ -246,6 +274,11 @@ type FootballOverlayProjection = {
   clock: string;
   clockSeconds: number;
   clockRunning: boolean;
+  addedTime?: Partial<Record<string, number>>;
+  halfMinutes?: number;
+  extraTimeMinutes?: number;
+  playersPerSide?: number;
+  stats?: NonNullable<OverlayScore['football']>['stats'];
   lineups: NonNullable<OverlayScore['football']>['lineups'];
   timeline: NonNullable<OverlayScore['football']>['timeline'];
   shootout: NonNullable<OverlayScore['football']>['shootout'];
@@ -277,6 +310,11 @@ export function mapProjectionToOverlayScore(
       clock: football.clock,
       clockSeconds: football.clockSeconds,
       clockRunning: football.clockRunning,
+      addedTime: football.addedTime?.[football.phase] ?? 0,
+      ...(football.halfMinutes ? { halfMinutes: football.halfMinutes } : {}),
+      ...(football.extraTimeMinutes ? { extraTimeMinutes: football.extraTimeMinutes } : {}),
+      ...(football.playersPerSide ? { playersPerSide: football.playersPerSide } : {}),
+      ...(football.stats ? { stats: football.stats } : {}),
       lineups: football.lineups,
       timeline: football.timeline,
       shootout: football.shootout,

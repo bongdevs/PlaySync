@@ -26,7 +26,18 @@ export const updateOverlaySchema = z.object({
 });
 
 export const cueOverlaySchema = z.object({
-  eventType: z.enum(['FOUR', 'SIX', 'WICKET', 'FIFTY', 'HUNDRED', 'MATCH_RESULT']),
+  eventType: z.enum([
+    'FOUR',
+    'SIX',
+    'WICKET',
+    'FIFTY',
+    'HUNDRED',
+    'MATCH_RESULT',
+    'GOAL',
+    'YELLOW_CARD',
+    'RED_CARD',
+    'SUBSTITUTION',
+  ]),
 });
 
 export const previewEventSchema = z.object({

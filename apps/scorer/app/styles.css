@@ -3570,3 +3570,524 @@ body {
     max-height: 58vh;
   }
 }
+
+/* ===== Football scorer (fs-*) — phone-first, shares the cs-* building blocks ===== */
+.fs-board {
+  display: grid;
+  gap: var(--ps-space-3);
+  padding: var(--ps-space-4) var(--ps-space-4) var(--ps-space-5);
+  color: white;
+  background:
+    radial-gradient(circle at 100% 0%, rgb(34 197 94 / 35%), transparent 15rem),
+    radial-gradient(circle at 0% 100%, rgb(14 165 165 / 30%), transparent 14rem), #0b1414;
+  border-radius: var(--ps-radius-xl);
+  box-shadow: var(--ps-shadow-md);
+}
+.fs-board__phase {
+  display: flex;
+  justify-content: center;
+}
+.fs-board__phase span {
+  padding: 0.2rem 0.7rem;
+  color: #cfe0e0;
+  background: rgb(255 255 255 / 9%);
+  border-radius: var(--ps-radius-full);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fs-board__phase span.is-live {
+  color: #04210f;
+  background: #4ade80;
+}
+.fs-board__phase span.is-live::before {
+  content: '● ';
+}
+.fs-board__row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-areas: 'home score away';
+  align-items: center;
+  gap: var(--ps-space-2);
+}
+.fs-board__team {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  text-align: center;
+}
+.fs-board__team--home {
+  grid-area: home;
+}
+.fs-board__team--away {
+  grid-area: away;
+}
+.fs-board__team strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fs-crest {
+  display: inline-grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  flex: 0 0 auto;
+  color: white;
+  border: 2px solid rgb(255 255 255 / 35%);
+  border-radius: 50%;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+.fs-board__reds {
+  display: flex;
+  gap: 0.2rem;
+}
+.fs-board__reds i {
+  width: 0.55rem;
+  height: 0.75rem;
+  background: #ef4444;
+  border-radius: 0.12rem;
+}
+.fs-board__score {
+  display: flex;
+  grid-area: score;
+  align-items: center;
+  gap: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.fs-board__score b {
+  font-size: clamp(3rem, 15vw, 4.5rem);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.fs-board__score span {
+  color: #7f9696;
+  font-size: 2rem;
+}
+.fs-board__clock {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.fs-board__clock strong {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.fs-board__clock em {
+  padding: 0.05rem 0.4rem;
+  color: #0b1414;
+  background: #facc15;
+  border-radius: 0.3rem;
+  font-size: 0.85rem;
+  font-style: normal;
+  font-weight: 900;
+}
+.fs-board__clock small {
+  color: #ffe1a8;
+  font-weight: 800;
+}
+.fs-board__scorers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ps-space-3);
+}
+.fs-board__scorers ul {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  color: #c4d4d4;
+  font-size: 0.78rem;
+  list-style: none;
+}
+.fs-board__scorers ul:last-child {
+  text-align: right;
+}
+.fs-board__result {
+  margin: 0;
+  padding: var(--ps-space-2) var(--ps-space-3);
+  color: #ffe1a8;
+  background: rgb(255 255 255 / 7%);
+  border-radius: var(--ps-radius-md);
+  font-weight: 800;
+  text-align: center;
+}
+
+.fs-controls {
+  display: grid;
+  gap: var(--ps-space-3);
+}
+.fs-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ps-space-2);
+}
+.fs-steps .ps-button {
+  flex: 1 1 9rem;
+  min-height: 3rem;
+  font-size: 1rem;
+}
+.fs-steps small {
+  flex-basis: 100%;
+  color: var(--ps-text-muted);
+  text-align: center;
+}
+.fs-clockbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ps-space-2);
+}
+.fs-clockbar > .ps-button {
+  flex: 1 1 10rem;
+}
+.fs-added {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.3rem;
+}
+.fs-added span {
+  margin-right: 0.2rem;
+  color: var(--ps-text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.fs-added button {
+  flex: 1;
+  min-height: 2.5rem;
+  color: var(--ps-text);
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+  font-weight: 800;
+}
+.fs-added button[aria-pressed='true'] {
+  color: #0b1414;
+  background: #facc15;
+  border-color: #eab308;
+}
+
+.fs-pad__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ps-space-2);
+}
+.fs-pad__grid--two {
+  grid-template-columns: 1fr 1fr;
+}
+.fs-key {
+  min-height: 3.6rem;
+  font-size: 1.35rem;
+}
+.fs-key--wide {
+  grid-column: span 2;
+}
+.fs-key--goal {
+  color: white;
+  background: linear-gradient(135deg, #16a34a, #0f766e);
+  border-color: transparent;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+}
+.fs-card {
+  display: inline-block;
+  width: 0.85rem;
+  height: 1.15rem;
+  border-radius: 0.15rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+.fs-card--y {
+  background: #facc15;
+}
+.fs-card--r {
+  background: #ef4444;
+}
+.fs-key .fs-card {
+  width: 1.1rem;
+  height: 1.5rem;
+  margin: 0 auto;
+}
+
+.fs-shootout {
+  display: grid;
+  gap: var(--ps-space-2);
+}
+.fs-shootout > div {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr auto;
+  align-items: center;
+  gap: var(--ps-space-2);
+}
+.fs-shootout b {
+  font-size: 1.5rem;
+}
+.fs-shootout__kicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.fs-shootout__kicks i {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+.fs-shootout__kicks .is-scored {
+  background: #16a34a;
+}
+.fs-shootout__kicks .is-missed {
+  background: #ef4444;
+}
+
+.fs-stats {
+  display: grid;
+  gap: var(--ps-space-3);
+}
+.fs-stat {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr 2.2rem;
+  align-items: center;
+  row-gap: 0.3rem;
+}
+.fs-stat b {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.fs-stat b:last-of-type {
+  text-align: right;
+}
+.fs-stat span {
+  color: var(--ps-text-muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+}
+.fs-stat__bar {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 3px;
+  height: 0.4rem;
+}
+.fs-stat__bar i {
+  min-width: 3px;
+  border-radius: 1rem;
+  transition: width 300ms ease;
+}
+
+.fs-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fs-timeline__row {
+  display: grid;
+  grid-template-columns: 3.2rem 1.9rem 1fr auto auto;
+  align-items: center;
+  gap: var(--ps-space-2);
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--ps-border);
+}
+.fs-timeline__row time {
+  color: var(--ps-text-muted);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+.fs-icon {
+  display: inline-grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  background: var(--ps-surface-subtle);
+  border-radius: 50%;
+  font-size: 0.9rem;
+}
+.fs-icon--goal {
+  background: color-mix(in srgb, #16a34a 18%, white);
+}
+.fs-icon--sub {
+  color: #0f766e;
+  font-weight: 900;
+}
+.fs-icon--yellow::after,
+.fs-icon--red::after {
+  content: '';
+  width: 0.7rem;
+  height: 0.95rem;
+  background: #facc15;
+  border-radius: 0.12rem;
+}
+.fs-icon--red::after {
+  background: #ef4444;
+}
+.fs-timeline__copy {
+  display: grid;
+  min-width: 0;
+}
+.fs-timeline__copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fs-timeline__copy small {
+  color: var(--ps-text-muted);
+}
+.fs-timeline__score {
+  padding: 0.1rem 0.45rem;
+  color: white;
+  background: var(--ps-text);
+  border-radius: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.fs-remove {
+  padding: 0.3rem 0.55rem;
+  color: var(--ps-danger);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--ps-danger) 35%, transparent);
+  border-radius: var(--ps-radius-md);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.fs-lineup {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fs-lineup li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.25rem;
+  border-bottom: 1px solid var(--ps-border);
+}
+.fs-lineup li.is-off {
+  opacity: 0.55;
+}
+.fs-lineup li.is-off strong {
+  text-decoration: line-through;
+}
+.fs-lineup em {
+  padding: 0.05rem 0.4rem;
+  color: #0f766e;
+  background: color-mix(in srgb, #0f766e 12%, white);
+  border-radius: 0.3rem;
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 900;
+}
+.fs-lineup em.is-captain {
+  color: #7c2d12;
+  background: #fed7aa;
+}
+.fs-lineup--bench li {
+  color: var(--ps-text-muted);
+}
+.fs-number {
+  display: inline-grid;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  color: white;
+  background: var(--ps-text);
+  border-radius: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.fs-subhead {
+  margin: var(--ps-space-3) 0 var(--ps-space-2);
+  color: var(--ps-text-muted);
+  font-size: 0.75rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fs-sheet {
+  display: grid;
+  gap: var(--ps-space-3);
+}
+.fs-sheet h3 {
+  margin: var(--ps-space-1) 0 0;
+  font-size: 0.85rem;
+}
+.fs-sheet h3 small {
+  color: var(--ps-text-muted);
+  font-weight: 650;
+}
+.fs-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ps-space-2);
+}
+.fs-teams button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 3.4rem;
+  padding: 0.5rem 0.7rem;
+  overflow: hidden;
+  color: var(--ps-text);
+  text-align: left;
+  background: var(--ps-surface);
+  border: 2px solid var(--ps-border);
+  border-radius: var(--ps-radius-lg);
+  font-weight: 800;
+}
+.fs-teams button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--team) 10%, white);
+  border-color: var(--team);
+}
+.fs-teams .fs-crest {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.55rem;
+  border: 0;
+}
+.fs-sync {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--ps-text-muted);
+  font-weight: 700;
+}
+
+@media (max-width: 34rem) {
+  .fs-pad__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+  .fs-key {
+    min-height: 3.2rem;
+    font-size: 1.15rem;
+  }
+  .fs-timeline__row {
+    grid-template-columns: 2.8rem 1.7rem 1fr auto;
+  }
+  .fs-timeline__row .fs-remove {
+    grid-column: 3 / -1;
+    justify-self: start;
+  }
+}
+.fs-sheet .cs-segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+}
+.fs-sheet .cs-chips {
+  max-height: 22rem;
+  overflow-y: auto;
+}

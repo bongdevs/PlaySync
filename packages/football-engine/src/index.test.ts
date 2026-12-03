@@ -219,4 +219,61 @@ describe('football engine', () => {
       ]).find((row) => row.playerId === home[0])?.goals ?? 0,
     ).toBe(0);
   });
+
+  it('supports small-sided lineups with a goalkeeper and captain', () => {
+    const state = rebuild(
+      [
+        at(1, 'CONFIRM_LINEUP', {
+          side: 'HOME',
+          starters: home.slice(0, 7),
+          substitutes: home.slice(7, 9),
+          goalkeeperId: home[0],
+          captainId: home[3],
+        }),
+        at(2, 'CONFIRM_LINEUP', { side: 'AWAY', starters: away.slice(0, 7), substitutes: [] }),
+      ],
+      { playersPerSide: 7 },
+    );
+    expect(state.lineups.HOME?.goalkeeperId).toBe(home[0]);
+    expect(state.lineups.HOME?.captainId).toBe(home[3]);
+    expect(() =>
+      rebuild([at(1, 'CONFIRM_LINEUP', { side: 'HOME', starters: home.slice(0, 11) })], {
+        playersPerSide: 7,
+      }),
+    ).toThrow('exactly 7');
+    expect(() =>
+      rebuild([
+        at(1, 'CONFIRM_LINEUP', {
+          side: 'HOME',
+          starters: home.slice(0, 11),
+          goalkeeperId: home[11],
+        }),
+      ]),
+    ).toThrow('goalkeeperId must be a starter');
+  });
+
+  it('counts team match statistics, including goals as shots on target', () => {
+    const state = rebuild([
+      ...base(),
+      at(5, 'RECORD_SHOT', { side: 'HOME', playerId: home[9], outcome: 'ON_TARGET' }),
+      at(6, 'RECORD_SHOT', { side: 'HOME', outcome: 'OFF_TARGET' }),
+      at(7, 'RECORD_GOAL', { side: 'HOME', playerId: home[9] }),
+      at(8, 'RECORD_CORNER', { side: 'AWAY' }),
+      at(9, 'RECORD_FOUL', { side: 'AWAY', playerId: away[4] }),
+      at(10, 'RECORD_OFFSIDE', { side: 'HOME' }),
+      at(11, 'GIVE_YELLOW_CARD', { side: 'AWAY', playerId: away[4] }),
+      at(12, 'RECORD_OWN_GOAL', { side: 'AWAY', playerId: away[2] }),
+    ]);
+    expect(state.stats.HOME).toMatchObject({
+      shots: 3,
+      shotsOnTarget: 2,
+      offsides: 1,
+      corners: 0,
+    });
+    expect(state.stats.AWAY).toMatchObject({ corners: 1, fouls: 1, saves: 1, yellowCards: 1 });
+    expect(state.score).toEqual({ HOME: 2, AWAY: 0 });
+    expect(() =>
+      rebuild([...base(), at(5, 'RECORD_SHOT', { side: 'HOME', outcome: 'X' })]),
+    ).toThrow();
+  });
 });

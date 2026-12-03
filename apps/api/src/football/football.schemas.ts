@@ -2,13 +2,14 @@ import { z } from 'zod';
 
 export const footballSettingsSchema = z
   .object({
+    playersPerSide: z.number().int().min(3).max(11),
     regulationMinutes: z.number().int().min(2).max(240),
     halfMinutes: z.number().int().min(1).max(120),
     extraTimeEnabled: z.boolean(),
     extraTimeMinutes: z.number().int().min(2).max(120),
     penaltyShootoutEnabled: z.boolean(),
     substitutionLimit: z.number().int().min(0).max(20),
-    squadLimit: z.number().int().min(11).max(50),
+    squadLimit: z.number().int().min(3).max(50),
     pointsForWin: z.number().int().min(-20).max(20),
     pointsForDraw: z.number().int().min(-20).max(20),
     pointsForLoss: z.number().int().min(-20).max(20),

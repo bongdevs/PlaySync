@@ -74,11 +74,12 @@ export class OverlayService {
     await this.organizations.assertPermissions(userId, organizationId, ['overlays.manage']);
     const match = await this.database.match.findFirst({
       where: { id: matchId, organizationId, tournamentId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, sport: { select: { code: true } } },
     });
     if (!match) {
       throw new NotFoundException({ code: 'MATCH_NOT_FOUND', message: 'Match not found.' });
     }
+    return match.sport.code === 'football' ? ('football' as const) : ('cricket' as const);
   }
 
   private publicUrl(token: string): string {
@@ -86,7 +87,7 @@ export class OverlayService {
   }
 
   async studio(userId: string, organizationId: string, tournamentId: string, matchId: string) {
-    await this.authorize(userId, organizationId, tournamentId, matchId);
+    const sport = await this.authorize(userId, organizationId, tournamentId, matchId);
     const overlay = await this.database.overlayAccess.findFirst({
       where: { organizationId, tournamentId, matchId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -95,8 +96,9 @@ export class OverlayService {
       this.studioTeams(tournamentId, matchId),
       this.studioBranding(tournamentId),
     ]);
-    if (!overlay) return { overlay: null, teams, branding };
+    if (!overlay) return { overlay: null, sport, teams, branding };
     return {
+      sport,
       teams,
       branding,
       overlay: {
@@ -489,6 +491,7 @@ export class OverlayService {
                   orderBy: [{ isCaptain: 'desc' }, { jerseyNumber: 'asc' }],
                   select: {
                     shirtNumber: true,
+                    jerseyNumber: true,
                     roleLabel: true,
                     isCaptain: true,
                     isWicketkeeper: true,
@@ -542,10 +545,23 @@ export class OverlayService {
             occurredAt: event.occurredAt.toISOString(),
           }) as FootballEvent,
       );
+    // Rebuilt from the events on every request so the clock and stats are current, not
+    // frozen at the moment the last snapshot was stored.
     const footballState =
       match.sport.code === 'football'
-        ? ((latest?.state as ReturnType<typeof projectFootball> | undefined) ??
-          projectFootball(rebuildFootball([], footballRules)))
+        ? (() => {
+            const own = tournamentMatches.find((fixture) => fixture.id === match.id);
+            try {
+              return projectFootball(
+                rebuildFootball(footballEvents(own?.events ?? []), footballRules),
+              );
+            } catch {
+              return (
+                (latest?.state as ReturnType<typeof projectFootball> | undefined) ??
+                projectFootball(rebuildFootball([], footballRules))
+              );
+            }
+          })()
         : null;
     const cricketRules = cricketSettingsFromRules(match.tournament.setting?.rules);
     const cricketState =
@@ -587,7 +603,8 @@ export class OverlayService {
             id: roster.player.id,
             name: roster.player.displayName,
             photoUrl: assetUrl(roster.player.profilePhotoFileId),
-            shirtNumber: roster.shirtNumber,
+            shirtNumber:
+              roster.shirtNumber ?? (roster.jerseyNumber !== null ? String(roster.jerseyNumber) : null),
             role: roster.roleLabel,
             captain: roster.isCaptain,
             wicketkeeper: roster.isWicketkeeper,

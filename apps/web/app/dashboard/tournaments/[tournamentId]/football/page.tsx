@@ -8,6 +8,10 @@ export default async function FootballAdminPage({
 }) {
   const { tournamentId } = await params;
   return (
-    <FootballAdminClient apiUrl={getFrontendConfig('web').apiUrl} tournamentId={tournamentId} />
+    <FootballAdminClient
+      apiUrl={getFrontendConfig('web').apiUrl}
+      scorerUrl={getFrontendConfig('scorer').appUrl}
+      tournamentId={tournamentId}
+    />
   );
 }
