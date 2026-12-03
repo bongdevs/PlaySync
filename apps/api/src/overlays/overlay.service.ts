@@ -91,8 +91,10 @@ export class OverlayService {
       where: { organizationId, tournamentId, matchId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
     });
-    if (!overlay) return { overlay: null };
+    const teams = await this.studioTeams(tournamentId, matchId);
+    if (!overlay) return { overlay: null, teams };
     return {
+      teams,
       overlay: {
         id: overlay.id,
         enabled: overlay.enabled,
@@ -214,17 +216,52 @@ export class OverlayService {
     if (input.enabled === false) {
       await this.closeOverlaySessions(overlay.id);
       this.connections.revoke(overlay.id);
+    } else {
+      this.snapshotCache.delete(overlay.id);
+      this.connections.notify(overlay.id);
     }
     await this.audit(overlay.id, organizationId, tournamentId, userId, 'overlay.updated');
     return this.organizerView(overlay);
   }
 
-  async uploadSponsor(
+  async cue(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    matchId: string,
+    eventType: string,
+  ) {
+    await this.authorize(userId, organizationId, tournamentId, matchId);
+    const overlay = await this.requiredOrganizerOverlay(organizationId, tournamentId, matchId);
+    if (!overlay.enabled) {
+      throw new BadRequestException({
+        code: 'OVERLAY_DISABLED',
+        message: 'Resume the overlay link before playing an animation.',
+      });
+    }
+    this.connections.cue(overlay.id, eventType);
+    return { ok: true };
+  }
+
+  uploadSponsor(
     userId: string,
     organizationId: string,
     tournamentId: string,
     matchId: string,
     file: Express.Multer.File | undefined,
+  ) {
+    return this.uploadAsset(userId, organizationId, tournamentId, matchId, file, 'sponsor');
+  }
+
+  /** Upload a sponsor logo (added to the sponsor list) or the tournament logo used on air. */
+  async uploadAsset(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    matchId: string,
+    file: Express.Multer.File | undefined,
+    kind: 'sponsor' | 'tournament-logo',
+    name?: string,
   ) {
     await this.authorize(userId, organizationId, tournamentId, matchId);
     if (!file)
@@ -249,7 +286,7 @@ export class OverlayService {
     }
     const overlay = await this.requiredOrganizerOverlay(organizationId, tournamentId, matchId);
     const extension = file.mimetype === 'image/jpeg' ? 'jpg' : file.mimetype.split('/')[1];
-    const key = `${organizationId}/overlays/${overlay.id}/${randomUUID()}-sponsor.${extension}`;
+    const key = `${organizationId}/overlays/${overlay.id}/${randomUUID()}-${kind}.${extension}`;
     await this.storage.put(key, file.buffer, file.mimetype);
     try {
       const asset = await this.database.fileAsset.create({
@@ -265,24 +302,47 @@ export class OverlayService {
           checksumSha256: createHash('sha256').update(file.buffer).digest('hex'),
           ownerType: 'OverlayAccess',
           ownerId: overlay.id,
-          metadata: { kind: 'sponsor-logo' },
+          metadata: { kind: kind === 'sponsor' ? 'sponsor-logo' : 'tournament-logo' },
         },
       });
-      const configuration = overlayConfigSchema.parse({
+      const current = overlayConfigSchema.parse({
         ...defaultOverlayConfig,
         ...(overlay.configuration as object),
-        sponsorFileId: asset.id,
       });
+      if (kind === 'sponsor' && current.sponsors.length >= 8) {
+        throw new BadRequestException({
+          code: 'SPONSOR_LIMIT',
+          message: 'Up to 8 sponsors can be shown. Remove one first.',
+        });
+      }
+      const configuration = overlayConfigSchema.parse(
+        kind === 'sponsor'
+          ? {
+              ...current,
+              sponsors: [
+                ...current.sponsors,
+                {
+                  name: (name ?? file.originalname.replace(/\.[a-z0-9]+$/i, ''))
+                    .trim()
+                    .slice(0, 60),
+                  fileId: asset.id,
+                },
+              ],
+            }
+          : { ...current, tournamentLogoFileId: asset.id },
+      );
       await this.database.overlayAccess.update({
         where: { id: overlay.id },
         data: { configuration },
       });
+      this.snapshotCache.delete(overlay.id);
+      this.connections.notify(overlay.id);
       await this.audit(
         overlay.id,
         organizationId,
         tournamentId,
         userId,
-        'overlay.sponsor_uploaded',
+        kind === 'sponsor' ? 'overlay.sponsor_uploaded' : 'overlay.logo_uploaded',
       );
       return { fileAssetId: asset.id };
     } catch (error) {
@@ -319,6 +379,54 @@ export class OverlayService {
     return value;
   }
 
+  /** Teams and squads of the match, so the studio can manage logos, photos and the spotlight. */
+  private async studioTeams(tournamentId: string, matchId: string) {
+    const participants = await this.database.matchParticipant.findMany({
+      where: { matchId, deletedAt: null, teamId: { not: null } },
+      orderBy: { displayOrder: 'asc' },
+      select: {
+        team: {
+          select: {
+            id: true,
+            name: true,
+            shortName: true,
+            primaryColor: true,
+            logoFileId: true,
+            rosters: {
+              where: { tournamentId, deletedAt: null, status: 'ACTIVE' },
+              orderBy: [{ isCaptain: 'desc' }, { jerseyNumber: 'asc' }],
+              select: {
+                jerseyNumber: true,
+                isCaptain: true,
+                player: { select: { id: true, displayName: true, profilePhotoFileId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    return participants.flatMap(({ team }) =>
+      team
+        ? [
+            {
+              id: team.id,
+              name: team.name,
+              shortName: team.shortName,
+              color: team.primaryColor,
+              hasLogo: Boolean(team.logoFileId),
+              players: team.rosters.map((entry) => ({
+                id: entry.player.id,
+                name: entry.player.displayName,
+                jerseyNumber: entry.jerseyNumber,
+                captain: entry.isCaptain,
+                hasPhoto: Boolean(entry.player.profilePhotoFileId),
+              })),
+            },
+          ]
+        : [],
+    );
+  }
+
   private async buildSnapshot(
     token: string,
     overlay: Awaited<ReturnType<OverlayService['resolveToken']>>,
@@ -331,9 +439,16 @@ export class OverlayService {
         name: true,
         roundLabel: true,
         status: true,
+        scheduledAt: true,
+        venue: { select: { name: true } },
         sport: { select: { code: true } },
         tournament: {
-          select: { name: true, sponsorInfo: true, setting: { select: { rules: true } } },
+          select: {
+            name: true,
+            logoFileId: true,
+            sponsorInfo: true,
+            setting: { select: { rules: true } },
+          },
         },
         participants: {
           where: { deletedAt: null },
@@ -356,7 +471,9 @@ export class OverlayService {
                     roleLabel: true,
                     isCaptain: true,
                     isWicketkeeper: true,
-                    player: { select: { id: true, displayName: true } },
+                    player: {
+                      select: { id: true, displayName: true, profilePhotoFileId: true },
+                    },
                   },
                 },
               },
@@ -425,13 +542,21 @@ export class OverlayService {
       ...defaultOverlayConfig,
       ...(overlay.configuration as object),
     });
+    const assetUrl = (fileId: string | null | undefined) =>
+      fileId ? `${this.config.apiUrl}/overlays/${token}/assets/${fileId}` : null;
     const teams = match.participants.slice(0, 2).map((participant, index): OverlayTeam => {
       const team = participant.team;
+      const fallback = index === 0 ? configuration.homeColor : configuration.awayColor;
       return {
         id: team?.id ?? null,
         name: team?.name ?? participant.slotLabel ?? `Team ${index + 1}`,
         shortName: team?.shortName ?? team?.name ?? participant.slotLabel ?? `T${index + 1}`,
-        color: index === 0 ? configuration.homeColor : configuration.awayColor,
+        color:
+          configuration.teamColors &&
+          team?.primaryColor &&
+          /^#[0-9a-f]{6}$/i.test(team.primaryColor)
+            ? team.primaryColor
+            : fallback,
         logoUrl: team?.logoFileId
           ? `${this.config.apiUrl}/overlays/${token}/assets/${team.logoFileId}`
           : null,
@@ -440,6 +565,7 @@ export class OverlayService {
           team?.rosters.map((roster) => ({
             id: roster.player.id,
             name: roster.player.displayName,
+            photoUrl: assetUrl(roster.player.profilePhotoFileId),
             shirtNumber: roster.shirtNumber,
             role: roster.roleLabel,
             captain: roster.isCaptain,
@@ -559,15 +685,17 @@ export class OverlayService {
     const overlayScore = footballState
       ? mapProjectionToOverlayScore('football', footballState)
       : mapProjectionToOverlayScore('cricket', cricketState!);
-    const sponsorList = sponsors
-      .filter((sponsor): sponsor is { name: string } => Boolean(sponsor.name))
-      .map((sponsor, index) => ({
-        name: sponsor.name,
-        logoUrl:
-          index === 0 && configuration.sponsorFileId
-            ? `${this.config.apiUrl}/overlays/${token}/assets/${configuration.sponsorFileId}`
-            : null,
-      }));
+    const sponsorList = configuration.sponsors.length
+      ? configuration.sponsors.map((sponsor) => ({
+          name: sponsor.name || 'Sponsor',
+          logoUrl: assetUrl(sponsor.fileId),
+        }))
+      : sponsors
+          .filter((sponsor): sponsor is { name: string } => Boolean(sponsor.name))
+          .map((sponsor, index) => ({
+            name: sponsor.name,
+            logoUrl: index === 0 ? assetUrl(configuration.sponsorFileId) : null,
+          }));
     if (!sponsorList.length && configuration.sponsorFileId) {
       sponsorList.push({
         name: 'Sponsor',
@@ -586,6 +714,11 @@ export class OverlayService {
         roundLabel: match.roundLabel,
         status: match.status,
         tournamentName: match.tournament.name,
+        tournamentLogoUrl: assetUrl(
+          configuration.tournamentLogoFileId ?? match.tournament.logoFileId,
+        ),
+        scheduledAt: match.scheduledAt?.toISOString() ?? null,
+        venue: match.venue?.name ?? null,
       },
       teams,
       standings: [...standings.values()].sort(
@@ -613,16 +746,38 @@ export class OverlayService {
       ...defaultOverlayConfig,
       ...(overlay.configuration as object),
     });
-    const participants = await this.database.matchParticipant.findMany({
-      where: { matchId: overlay.matchId, deletedAt: null },
-      select: { team: { select: { logoFileId: true } } },
-    });
-    const allowedIds = new Set([
-      ...(configuration.sponsorFileId ? [configuration.sponsorFileId] : []),
-      ...participants.flatMap((participant) =>
-        participant.team?.logoFileId ? [participant.team.logoFileId] : [],
-      ),
+    const [participants, tournament] = await Promise.all([
+      this.database.matchParticipant.findMany({
+        where: { matchId: overlay.matchId, deletedAt: null },
+        select: {
+          team: {
+            select: {
+              logoFileId: true,
+              rosters: {
+                where: { tournamentId: overlay.tournamentId, deletedAt: null },
+                select: { player: { select: { profilePhotoFileId: true } } },
+              },
+            },
+          },
+        },
+      }),
+      this.database.tournament.findUnique({
+        where: { id: overlay.tournamentId },
+        select: { logoFileId: true },
+      }),
     ]);
+    const allowedIds = new Set(
+      [
+        configuration.sponsorFileId,
+        configuration.tournamentLogoFileId,
+        tournament?.logoFileId,
+        ...configuration.sponsors.map((sponsor) => sponsor.fileId),
+        ...participants.flatMap((participant) => [
+          participant.team?.logoFileId,
+          ...(participant.team?.rosters.map((roster) => roster.player.profilePhotoFileId) ?? []),
+        ]),
+      ].filter((value): value is string => Boolean(value)),
+    );
     if (!allowedIds.has(assetId)) throw this.denied();
     const asset = await this.database.fileAsset.findFirst({
       where: { id: assetId, organizationId: overlay.organizationId, deletedAt: null },

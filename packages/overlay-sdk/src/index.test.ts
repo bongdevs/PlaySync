@@ -9,9 +9,22 @@ import {
 
 describe('overlay SDK', () => {
   it('defines every supported OBS route', () => {
-    expect(overlayKinds).toHaveLength(10);
+    expect(overlayKinds).toHaveLength(17);
+    expect(overlayKinds).toContain('broadcast');
     expect(overlayKinds).toContain('scorebar');
     expect(overlayKinds).toContain('event-animation');
+  });
+
+  it('defaults the broadcast source to a scorebar with nothing else on air', () => {
+    expect(defaultOverlayConfig.activeGraphic).toBeNull();
+    expect(defaultOverlayConfig.showScorebar).toBe(true);
+    expect(defaultOverlayConfig.sponsors).toEqual([]);
+    expect(() => overlayConfigSchema.parse({ activeGraphic: 'broadcast' })).toThrow();
+    expect(() =>
+      overlayConfigSchema.parse({
+        sponsors: Array.from({ length: 9 }, () => ({ name: 'x', fileId: null })),
+      }),
+    ).toThrow();
   });
 
   it('bounds broadcast positioning and color configuration', () => {

@@ -17,6 +17,21 @@ export class OverlayConnectionRegistry {
     if (!sockets?.size) this.connections.delete(overlayId);
   }
 
+  /** Tell connected sources the configuration changed (e.g. a graphic was put on air). */
+  notify(overlayId: string): void {
+    for (const socket of this.connections.get(overlayId) ?? []) {
+      socket.emit('overlay.config', { at: Date.now() });
+    }
+  }
+
+  /** Play a celebration (FOUR, SIX, WICKET…) on every connected source right now. */
+  cue(overlayId: string, eventType: string): void {
+    const cueId = `cue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    for (const socket of this.connections.get(overlayId) ?? []) {
+      socket.emit('overlay.cue', { cueId, eventType });
+    }
+  }
+
   revoke(overlayId: string): void {
     for (const socket of this.connections.get(overlayId) ?? []) {
       socket.emit('overlay.revoked');

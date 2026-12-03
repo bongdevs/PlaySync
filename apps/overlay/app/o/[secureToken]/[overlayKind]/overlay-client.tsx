@@ -10,6 +10,8 @@ import {
 } from '@playsync/overlay-sdk';
 import { io, type Socket } from 'socket.io-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { burstFor, type BurstInfo } from './cricket-graphics';
+import { CricketStage } from './cricket-stage';
 
 type Status = 'connecting' | 'live' | 'disconnected' | 'unavailable';
 
@@ -586,6 +588,15 @@ export function OverlayClient({
   const [now, setNow] = useState(() => Date.now());
   const dedupe = useMemo(() => new AnimationDeduplicator(), []);
   const socketRef = useRef<Socket | null>(null);
+  const snapshotRef = useRef<OverlaySnapshot | undefined>(undefined);
+  const [burst, setBurst] = useState<BurstInfo | null>(null);
+  snapshotRef.current = snapshot;
+
+  useEffect(() => {
+    if (!burst) return;
+    const timer = window.setTimeout(() => setBurst(null), burst.label === 'RESULT' ? 6_000 : 4_200);
+    return () => window.clearTimeout(timer);
+  }, [burst]);
   const preview =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('preview');
 
@@ -638,11 +649,33 @@ export function OverlayClient({
         },
       );
     });
+    const celebrated = new Set<string>();
     socket.on('overlay.update', (update: OverlayRealtimeEvent) => {
-      if (!dedupe.accept(update.eventId, update.sequence)) return;
+      const fresh = dedupe.accept(update.eventId, update.sequence);
+      // A snapshot poll can land between the ball being saved and this event arriving, which
+      // makes the deduplicator think it is old. Celebrate by event id so a FOUR is never lost.
+      const before = snapshotRef.current;
+      if (!celebrated.has(update.eventId) && before && !before.score.football) {
+        celebrated.add(update.eventId);
+        const next = burstFor(update, before);
+        if (next) setBurst(next);
+      }
+      if (!fresh) return;
       setEvent(update);
       void recover();
     });
+    // The operator pressed FOUR / SIX / WICKET in the control room.
+    socket.on('overlay.cue', (cue: { cueId: string; eventType: string }) => {
+      const before = snapshotRef.current;
+      if (!before || before.score.football) return;
+      const next = burstFor(
+        { eventId: cue.cueId, sequence: before.sequence, eventType: cue.eventType, payload: {} },
+        before,
+      );
+      if (next) setBurst({ ...next, manual: true });
+    });
+    // The organizer changed the overlay settings (graphic on air, theme, sponsors…).
+    socket.on('overlay.config', () => void recover());
     socket.on('overlay.revoked', () => setStatus('unavailable'));
     socket.on('disconnect', (reason) => {
       if (reason !== 'io client disconnect') setStatus('disconnected');
@@ -670,11 +703,23 @@ export function OverlayClient({
         payload: {},
       };
       setEvent(previewEvent);
+      const next = burstFor(previewEvent, snapshotRef.current);
+      if (next) setBurst(next);
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
   }, [snapshot?.sequence]);
 
+  if (snapshot && !snapshot.score.football) {
+    return (
+      <CricketStage
+        snapshot={snapshot}
+        kind={overlayKind}
+        burst={burst}
+        reconnecting={preview && status !== 'live'}
+      />
+    );
+  }
   if (!snapshot) {
     return preview && status !== 'connecting' ? (
       <div className="connection-state">Overlay unavailable</div>

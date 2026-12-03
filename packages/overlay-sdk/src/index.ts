@@ -3,25 +3,58 @@ import { z } from 'zod';
 export const overlaySdkVersion = 2;
 
 export const overlayKinds = [
+  'broadcast',
   'scorebar',
   'batters',
   'bowler',
   'last-over',
+  'partnership',
+  'chase',
   'full-scorecard',
   'playing-xi',
   'points-table',
+  'match-intro',
+  'toss',
+  'player-card',
   'match-result',
+  'lower-third',
   'sponsor',
   'event-animation',
 ] as const;
 
 export type OverlayKind = (typeof overlayKinds)[number];
-export const overlayThemeSchema = z.enum(['midnight', 'light', 'broadcast']);
+
+/** Graphics the operator can put on air inside the all-in-one broadcast source. */
+export const onAirGraphics = [
+  'batters',
+  'bowler',
+  'last-over',
+  'partnership',
+  'chase',
+  'full-scorecard',
+  'playing-xi',
+  'points-table',
+  'match-intro',
+  'toss',
+  'player-card',
+  'match-result',
+  'lower-third',
+] as const satisfies readonly OverlayKind[];
+export type OnAirGraphic = (typeof onAirGraphics)[number];
+
+export const overlayThemeSchema = z.enum([
+  'international',
+  'black',
+  'light',
+  'emerald',
+  'midnight',
+  'broadcast',
+]);
 export type OverlayTheme = z.infer<typeof overlayThemeSchema>;
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const overlayConfigSchema = z.object({
-  theme: overlayThemeSchema.default('midnight'),
+  theme: overlayThemeSchema.default('international'),
   position: z.enum(['top', 'bottom']).default('bottom'),
   horizontal: z.enum(['left', 'center', 'right']).default('center'),
   scale: z.number().min(0.5).max(2).default(1),
@@ -32,6 +65,22 @@ export const overlayConfigSchema = z.object({
   awayColor: hexColor.default('#f5b942'),
   accentColor: hexColor.default('#f5b942'),
   sponsorFileId: z.uuid().nullable().default(null),
+  /** Use each team's own colour instead of homeColor/awayColor. */
+  teamColors: z.boolean().default(true),
+  /** Broadcast source: the graphic currently on air, or none. */
+  activeGraphic: z.enum(onAirGraphics).nullable().default(null),
+  showScorebar: z.boolean().default(true),
+  autoEvents: z.boolean().default(true),
+  sponsorOnScorebar: z.boolean().default(true),
+  sponsors: z
+    .array(z.object({ name: z.string().trim().max(60), fileId: z.uuid().nullable() }))
+    .max(8)
+    .default([]),
+  tournamentLogoFileId: z.uuid().nullable().default(null),
+  spotlightPlayerId: z.uuid().nullable().default(null),
+  lowerThird: z
+    .object({ title: z.string().trim().max(80), subtitle: z.string().trim().max(140) })
+    .default({ title: '', subtitle: '' }),
 });
 export type OverlayConfig = z.infer<typeof overlayConfigSchema>;
 export const defaultOverlayConfig: OverlayConfig = overlayConfigSchema.parse({});
@@ -39,6 +88,7 @@ export const defaultOverlayConfig: OverlayConfig = overlayConfigSchema.parse({})
 export type OverlayPlayer = {
   id: string;
   name: string;
+  photoUrl?: string | null;
   shirtNumber: string | null;
   role: string | null;
   captain: boolean;
@@ -74,6 +124,32 @@ export type OverlayScore = {
     | { wides: number; noBalls: number; byes: number; legByes: number; penalty: number }
     | undefined;
   lastOver: string[];
+  legalBalls?: number | undefined;
+  maxOvers?: number | undefined;
+  ballsPerOver?: number | undefined;
+  inningsEnded?: boolean | undefined;
+  toss?: { winner: 'A' | 'B'; decision: 'BAT' | 'BOWL' } | undefined;
+  partnership?: { runs: number; balls: number; batters: [string, string] } | undefined;
+  fallOfWickets?: Array<{ wicket: number; score: number; batter: string; ball: number }>;
+  innings?: Array<{
+    batting: 'A' | 'B';
+    score: number;
+    wickets: number;
+    overs: string;
+    legalBalls: number;
+    ended: boolean;
+    batters: Record<
+      string,
+      { runs: number; balls: number; fours: number; sixes: number; out?: boolean }
+    >;
+    bowlers: Record<
+      string,
+      { legalBalls: number; runs: number; wickets: number; maidens?: number }
+    >;
+    extras?: { wides: number; noBalls: number; byes: number; legByes: number; penalty: number };
+    fallOfWickets?: Array<{ wicket: number; score: number; batter: string; ball: number }>;
+  }>;
+  playerOfMatch?: string | undefined;
   target?: number | undefined;
   runRate: number;
   requiredRunRate?: number | undefined;
@@ -123,6 +199,9 @@ export type OverlaySnapshot = {
     roundLabel: string | null;
     status: string;
     tournamentName: string;
+    tournamentLogoUrl?: string | null;
+    scheduledAt?: string | null;
+    venue?: string | null;
   };
   teams: OverlayTeam[];
   standings: Array<{

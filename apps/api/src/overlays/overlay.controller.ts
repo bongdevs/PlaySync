@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -21,7 +22,7 @@ import { parseInput } from '../common/validation.js';
 import { OrganizationPolicyGuard } from '../organizations/organization-policy.guard.js';
 import { RequirePermissions } from '../organizations/permissions.decorator.js';
 import { AccessGuard } from '../security/access.guard.js';
-import { issueOverlaySchema, updateOverlaySchema } from './overlay.schemas.js';
+import { cueOverlaySchema, issueOverlaySchema, updateOverlaySchema } from './overlay.schemas.js';
 import { OverlayService } from './overlay.service.js';
 import { FeatureGuardService } from '../entitlements/feature-guard.service.js';
 
@@ -93,6 +94,22 @@ export class OverlayOrganizerController {
     );
   }
 
+  /** Play an animation on air now (the operator's manual FOUR / SIX / WICKET button). */
+  @Post('cue')
+  cue(
+    @Req() request: AuthenticatedRequest,
+    @Param() params: Record<string, string>,
+    @Body() body: unknown,
+  ) {
+    return this.overlays.cue(
+      request.principal.userId,
+      params.organizationId!,
+      params.tournamentId!,
+      params.matchId!,
+      parseInput(cueOverlaySchema, body).eventType,
+    );
+  }
+
   @Post('sponsor')
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: getApiConfig().auth.maxUploadBytes, files: 1 } }),
@@ -109,6 +126,42 @@ export class OverlayOrganizerController {
       params.tournamentId!,
       params.matchId!,
       file,
+    );
+  }
+}
+
+const assetKindSchema = z.enum(['sponsor', 'tournament-logo']);
+
+@Controller(
+  'organizations/:organizationId/tournaments/:tournamentId/matches/:matchId/overlay/assets',
+)
+@UseGuards(AccessGuard, OrganizationPolicyGuard)
+@RequirePermissions('overlays.manage')
+export class OverlayAssetController {
+  constructor(
+    private readonly overlays: OverlayService,
+    private readonly entitlements: FeatureGuardService,
+  ) {}
+
+  @Post(':kind')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: getApiConfig().auth.maxUploadBytes, files: 1 } }),
+  )
+  async upload(
+    @Req() request: AuthenticatedRequest,
+    @Param() params: Record<string, string>,
+    @Query('name') name: string | undefined,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    await this.entitlements.assertFeature(params.tournamentId!, 'custom_branding');
+    return this.overlays.uploadAsset(
+      request.principal.userId,
+      params.organizationId!,
+      params.tournamentId!,
+      params.matchId!,
+      file,
+      parseInput(assetKindSchema, params.kind),
+      name ? parseInput(z.string().trim().min(1).max(60), name) : undefined,
     );
   }
 }

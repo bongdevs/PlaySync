@@ -2,6 +2,10 @@ import type { NextConfig } from 'next';
 
 const apiOrigin = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 const websocketOrigin = apiOrigin.replace(/^http/, 'ws');
+// The overlay studio previews the OBS overlay in an iframe.
+const overlayOrigin = new URL(
+  process.env.OVERLAY_PUBLIC_URL ?? process.env.NEXT_PUBLIC_OVERLAY_URL ?? 'http://localhost:3002',
+).origin;
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
@@ -15,6 +19,7 @@ const securityHeaders = [
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
+      `frame-src 'self' ${overlayOrigin}`,
       "frame-ancestors 'self'",
     ].join('; '),
   },
