@@ -59,6 +59,22 @@ export const rosterSchema = z.object({
   startingEligible: z.boolean().default(true),
 });
 
+export const profileRosterSchema = z.object({
+  teamId: uuid,
+  profileCode: z
+    .string()
+    .trim()
+    .regex(/^(CR|FB)-\d{6}$/i)
+    .transform((value) => value.toUpperCase()),
+  jerseyNumber: z.number().int().min(0).max(999).optional().nullable(),
+  roleLabel: z.string().trim().max(80).optional().nullable(),
+});
+
+export const profileSearchSchema = z.object({
+  q: z.string().trim().min(2).max(80),
+  sport: z.enum(['cricket', 'football']).optional(),
+});
+
 export const registrationStatusSchema = z.object({
   status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']),
   notes: z.string().trim().max(2000).optional().nullable(),
@@ -101,5 +117,7 @@ export const csvSchema = z.object({ csv: z.string().max(2_000_000) });
 export type TeamInput = z.infer<typeof teamSchema>;
 export type PlayerInput = z.infer<typeof playerSchema>;
 export type RosterInput = z.infer<typeof rosterSchema>;
+export type ProfileRosterInput = z.infer<typeof profileRosterSchema>;
+export type ProfileSearchInput = z.infer<typeof profileSearchSchema>;
 export type VenueInput = z.infer<typeof venueSchema>;
 export type OfficialInput = z.infer<typeof officialSchema>;

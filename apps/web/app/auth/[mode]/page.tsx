@@ -9,7 +9,7 @@ export default async function AuthModePage({
   searchParams,
 }: {
   params: Promise<{ mode: string }>;
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; next?: string }>;
 }) {
   const [{ mode }, query] = await Promise.all([params, searchParams]);
   if (!modes.includes(mode as (typeof modes)[number])) notFound();
@@ -17,6 +17,7 @@ export default async function AuthModePage({
     <AuthForm
       mode={mode as (typeof modes)[number]}
       token={query.token ?? ''}
+      next={query.next?.startsWith('/') && !query.next.startsWith('//') ? query.next : '/dashboard'}
       apiUrl={getFrontendConfig('web').apiUrl}
     />
   );

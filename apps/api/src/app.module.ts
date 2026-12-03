@@ -11,6 +11,7 @@ import { CsrfGuard } from './security/csrf.guard.js';
 import { SecurityModule } from './security/security.module.js';
 import { TournamentModule } from './tournaments/tournament.module.js';
 import { ParticipantModule } from './participants/participant.module.js';
+import { PlayerProfileModule } from './players/player-profile.module.js';
 import { FixtureModule } from './fixtures/fixture.module.js';
 import { FootballModule } from './football/football.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
@@ -36,6 +37,7 @@ const apiConfig = getApiConfig();
     AdminModule,
     NotificationModule,
     TournamentModule,
+    PlayerProfileModule,
     ParticipantModule,
     FixtureModule,
     FootballModule,

@@ -52,6 +52,19 @@ type Player = {
   playingRoles: string[];
   footballPosition: string | null;
   profilePhotoFileId?: string | null;
+  profileId?: string | null;
+};
+
+/** A player's own PlaySync profile, found by name or ID such as CR-482193. */
+type ProfileHit = {
+  id: string;
+  code: string;
+  displayName: string;
+  city: string | null;
+  primaryRole: string | null;
+  preferredNumber: number | null;
+  sport: string;
+  organizationPlayerId: string | null;
 };
 
 function ImageField({
@@ -173,6 +186,7 @@ export function TeamSquadClient({
   // Existing-player search by name, player ID or external reference.
   const [playerQuery, setPlayerQuery] = useState('');
   const [playerResults, setPlayerResults] = useState<Player[] | null>(null);
+  const [profileResults, setProfileResults] = useState<ProfileHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [tournamentRoster, setTournamentRoster] = useState<RosterEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -214,21 +228,32 @@ export function TeamSquadClient({
     const term = playerQuery.trim();
     if (term.length < 2 || !user?.activeOrganizationId) {
       setPlayerResults(null);
+      setProfileResults(null);
       return;
     }
+    const sport = tournament?.sport.code === 'football' ? 'football' : 'cricket';
     const organizationId = user.activeOrganizationId;
     let cancelled = false;
     setSearching(true);
     const timer = window.setTimeout(() => {
-      apiRequest<{ items: Player[] }>(
-        apiUrl,
-        `/organizations/${organizationId}/players?pageSize=20&search=${encodeURIComponent(term)}`,
-      )
-        .then((page) => {
-          if (!cancelled) setPlayerResults(page.items);
-        })
-        .catch(() => {
-          if (!cancelled) setPlayerResults([]);
+      void Promise.all([
+        apiRequest<{ items: Player[] }>(
+          apiUrl,
+          `/organizations/${organizationId}/players?pageSize=20&search=${encodeURIComponent(term)}`,
+        ).catch(() => ({ items: [] as Player[] })),
+        apiRequest<{ items: ProfileHit[] }>(
+          apiUrl,
+          `/organizations/${organizationId}/player-profiles?sport=${sport}&q=${encodeURIComponent(term)}`,
+        ).catch(() => ({ items: [] as ProfileHit[] })),
+      ])
+        .then(([page, profiles]) => {
+          if (cancelled) return;
+          // A player already linked to a profile is listed once, under PlaySync players.
+          const linked = new Set(profiles.items.map((hit) => hit.id));
+          setPlayerResults(
+            page.items.filter((player) => !player.profileId || !linked.has(player.profileId)),
+          );
+          setProfileResults(profiles.items);
         })
         .finally(() => {
           if (!cancelled) setSearching(false);
@@ -238,7 +263,7 @@ export function TeamSquadClient({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [apiUrl, playerQuery, user?.activeOrganizationId]);
+  }, [apiUrl, playerQuery, user?.activeOrganizationId, tournament?.sport.code]);
 
   const rosterPlayerIds = useMemo(() => new Set(roster.map(({ player }) => player.id)), [roster]);
   const availablePlayers = players.filter(({ id }) => !rosterPlayerIds.has(id));
@@ -472,6 +497,41 @@ export function TeamSquadClient({
       await addRosterPlayer(player.id, existingJersey.trim(), role);
       setExistingJersey('');
       setNotice(`${player.displayName} was added to ${team?.name ?? 'the squad'}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The player could not be added.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addProfile(hit: ProfileHit) {
+    if (!user?.activeOrganizationId) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const added = await apiRequest<{ player: { id: string } }>(
+        apiUrl,
+        `/organizations/${user.activeOrganizationId}/tournaments/${tournamentId}/roster/profile`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            teamId,
+            profileCode: hit.code,
+            jerseyNumber: existingJersey.trim() ? Number(existingJersey) : null,
+          }),
+        },
+      );
+      setExistingJersey('');
+      // The search result was made before the club had a player for this profile.
+      setProfileResults(
+        (results) =>
+          results?.map((item) =>
+            item.id === hit.id ? { ...item, organizationPlayerId: added.player.id } : item,
+          ) ?? null,
+      );
+      setNotice(`${hit.displayName} (${hit.code}) was added to ${team?.name ?? 'the squad'}.`);
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The player could not be added.');
@@ -979,7 +1039,7 @@ export function TeamSquadClient({
             <Input
               label="Find a player"
               type="search"
-              placeholder="Name or player ID, e.g. P-bb471dfb"
+              placeholder="Name, player ID or PlaySync ID, e.g. CR-482193"
               value={playerQuery}
               onChange={(event) => setPlayerQuery(event.target.value)}
               hint={
@@ -1007,49 +1067,112 @@ export function TeamSquadClient({
               <div className="player-results" aria-live="polite">
                 {searching && !playerResults ? (
                   <p>Searching…</p>
-                ) : playerResults?.length ? (
-                  <ul>
-                    {playerResults.map((player) => {
-                      const inThisSquad = rosterPlayerIds.has(player.id);
-                      const elsewhere = tournamentRoster.find(
-                        (entry) => entry.player.id === player.id && entry.team.id !== teamId,
-                      );
-                      return (
-                        <li key={player.id}>
-                          <span className="player-results__avatar" aria-hidden="true">
-                            {initials(player.displayName)}
-                          </span>
-                          <div>
-                            <strong>{player.displayName}</strong>
-                            <small>
-                              {playerCode(player.id)}
-                              {player.externalRef ? ` · ${player.externalRef}` : ''}
-                              {player.playingRoles[0]
-                                ? ` · ${roleText(player.playingRoles[0])}`
-                                : ''}
-                            </small>
-                          </div>
-                          {inThisSquad ? (
-                            <em>In this squad</em>
-                          ) : elsewhere ? (
-                            <em title="A player can only be in one team per tournament">
-                              In {elsewhere.team.name}
-                            </em>
-                          ) : (
-                            <button
-                              type="button"
-                              className="tw-btn tw-btn--primary tw-btn--sm"
-                              disabled={busy || Boolean(existingJerseyOwner)}
-                              onClick={() => void quickAdd(player)}
-                            >
-                              <PlusIcon />
-                              Add
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                ) : playerResults?.length || profileResults?.length ? (
+                  <>
+                    {profileResults?.length ? (
+                      <>
+                        <h3 className="player-results__title">PlaySync players</h3>
+                        <ul>
+                          {profileResults.map((hit) => {
+                            const inThisSquad = hit.organizationPlayerId
+                              ? rosterPlayerIds.has(hit.organizationPlayerId)
+                              : false;
+                            const elsewhere = hit.organizationPlayerId
+                              ? tournamentRoster.find(
+                                  (entry) =>
+                                    entry.player.id === hit.organizationPlayerId &&
+                                    entry.team.id !== teamId,
+                                )
+                              : undefined;
+                            return (
+                              <li key={hit.id}>
+                                <span
+                                  className="player-results__avatar player-results__avatar--profile"
+                                  aria-hidden="true"
+                                >
+                                  {initials(hit.displayName)}
+                                </span>
+                                <div>
+                                  <strong>{hit.displayName}</strong>
+                                  <small>
+                                    <b className="player-results__code">{hit.code}</b>
+                                    {hit.primaryRole ? ` · ${roleText(hit.primaryRole)}` : ''}
+                                    {hit.city ? ` · ${hit.city}` : ''}
+                                  </small>
+                                </div>
+                                {inThisSquad ? (
+                                  <em>In this squad</em>
+                                ) : elsewhere ? (
+                                  <em title="A player can only be in one team per tournament">
+                                    In {elsewhere.team.name}
+                                  </em>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="tw-btn tw-btn--primary tw-btn--sm"
+                                    disabled={busy || Boolean(existingJerseyOwner)}
+                                    onClick={() => void addProfile(hit)}
+                                  >
+                                    <PlusIcon />
+                                    Add
+                                  </button>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    ) : null}
+                    {playerResults?.length ? (
+                      <>
+                        {profileResults?.length ? (
+                          <h3 className="player-results__title">Your organization's players</h3>
+                        ) : null}
+                        <ul>
+                          {playerResults.map((player) => {
+                            const inThisSquad = rosterPlayerIds.has(player.id);
+                            const elsewhere = tournamentRoster.find(
+                              (entry) => entry.player.id === player.id && entry.team.id !== teamId,
+                            );
+                            return (
+                              <li key={player.id}>
+                                <span className="player-results__avatar" aria-hidden="true">
+                                  {initials(player.displayName)}
+                                </span>
+                                <div>
+                                  <strong>{player.displayName}</strong>
+                                  <small>
+                                    {playerCode(player.id)}
+                                    {player.externalRef ? ` · ${player.externalRef}` : ''}
+                                    {player.playingRoles[0]
+                                      ? ` · ${roleText(player.playingRoles[0])}`
+                                      : ''}
+                                  </small>
+                                </div>
+                                {inThisSquad ? (
+                                  <em>In this squad</em>
+                                ) : elsewhere ? (
+                                  <em title="A player can only be in one team per tournament">
+                                    In {elsewhere.team.name}
+                                  </em>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="tw-btn tw-btn--primary tw-btn--sm"
+                                    disabled={busy || Boolean(existingJerseyOwner)}
+                                    onClick={() => void quickAdd(player)}
+                                  >
+                                    <PlusIcon />
+                                    Add
+                                  </button>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    ) : null}
+                  </>
                 ) : (
                   <p>
                     No player found for “{playerQuery.trim()}”.{' '}

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { LiveClient } from './live-client';
 
 export const metadata: Metadata = {
-  title: 'Live matches — PlaySync',
+  title: 'Live matches',
   description: 'Every cricket and football match being scored live on PlaySync right now.',
 };
 

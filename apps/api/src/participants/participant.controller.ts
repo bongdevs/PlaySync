@@ -28,6 +28,8 @@ import {
   officialSchema,
   listSchema,
   playerSchema,
+  profileRosterSchema,
+  profileSearchSchema,
   registrationStatusSchema,
   rosterSchema,
   teamSchema,
@@ -328,6 +330,35 @@ export class ParticipantController {
       parseInput(id, organizationId),
       parseInput(id, tournamentId),
       parseInput(rosterSchema, body),
+    );
+  }
+  @Get('player-profiles')
+  @RequirePermissions('participants.read')
+  searchProfiles(
+    @Param('organizationId') organizationId: string,
+    @Query() query: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.participants.searchProfiles(
+      request.principal.userId,
+      parseInput(id, organizationId),
+      parseInput(profileSearchSchema, query),
+    );
+  }
+  @Post('tournaments/:tournamentId/roster/profile')
+  // Organizers or assigned team managers; the service enforces team scope.
+  @RequirePermissions('participants.read')
+  addProfileToRoster(
+    @Param('organizationId') organizationId: string,
+    @Param('tournamentId') tournamentId: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.participants.addProfileToRoster(
+      request.principal.userId,
+      parseInput(id, organizationId),
+      parseInput(id, tournamentId),
+      parseInput(profileRosterSchema, body),
     );
   }
   @Delete('tournaments/:tournamentId/roster/:rosterId')

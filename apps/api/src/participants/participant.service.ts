@@ -13,7 +13,10 @@ import { StorageProvider } from '../infrastructure/storage.provider.js';
 import { OrganizationService } from '../organizations/organization.service.js';
 import { FeatureGuardService } from '../entitlements/feature-guard.service.js';
 import { matchesDeclaredFileType } from '../security/file-signature.js';
+import { PlayerProfileService } from '../players/player-profile.service.js';
 import type {
+  ProfileRosterInput,
+  ProfileSearchInput,
   OfficialInput,
   PlayerInput,
   RosterInput,
@@ -32,6 +35,7 @@ export class ParticipantService {
     private readonly organizations: OrganizationService,
     private readonly storage: StorageProvider,
     private readonly entitlements: FeatureGuardService,
+    private readonly profiles: PlayerProfileService,
   ) {}
 
   private notFound() {
@@ -498,6 +502,142 @@ export class ParticipantService {
     });
     await this.audit(organizationId, userId, 'roster.updated', result.id, null, input);
     return result;
+  }
+
+  /** PlaySync player profiles a squad builder can add, by name or player ID. */
+  async searchProfiles(userId: string, organizationId: string, query: ProfileSearchInput) {
+    await this.authorize(userId, organizationId);
+    const rows = await this.database.playerProfile.findMany({
+      where: this.profiles.searchWhere(query.q, query.sport),
+      select: {
+        id: true,
+        code: true,
+        displayName: true,
+        city: true,
+        primaryRole: true,
+        preferredNumber: true,
+        photoKey: true,
+        updatedAt: true,
+        sport: { select: { code: true } },
+        players: { where: { organizationId, deletedAt: null }, select: { id: true } },
+      },
+      orderBy: { displayName: 'asc' },
+      take: 10,
+    });
+    return {
+      items: rows.map(({ players, photoKey, sport, ...row }) => ({
+        ...row,
+        sport: sport.code.toLowerCase(),
+        photoVersion: photoKey ? row.updatedAt.getTime() : null,
+        organizationPlayerId: players[0]?.id ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Adds a PlaySync profile to a squad. The organization gets its own Player record linked to
+   * the profile (made once, reused for every later tournament), so scoring and statistics keep
+   * working exactly as for players typed in by hand.
+   */
+  async addProfileToRoster(
+    userId: string,
+    organizationId: string,
+    tournamentId: string,
+    input: ProfileRosterInput,
+  ) {
+    const tournament = await this.database.tournament.findFirst({
+      where: { id: tournamentId, organizationId, deletedAt: null },
+      select: { sport: { select: { code: true } } },
+    });
+    if (!tournament) throw this.notFound();
+    await this.teamWriteAccess(userId, organizationId, input.teamId, tournamentId);
+    const profile = await this.database.playerProfile.findFirst({
+      where: { code: input.profileCode, deletedAt: null },
+      include: { sport: { select: { code: true } } },
+    });
+    if (!profile)
+      throw new NotFoundException({
+        code: 'PLAYER_PROFILE_NOT_FOUND',
+        message: `No player has the ID ${input.profileCode}.`,
+      });
+    const sport = tournament.sport.code.toLowerCase();
+    if (profile.sport.code.toLowerCase() !== sport)
+      throw new ConflictException({
+        code: 'PLAYER_PROFILE_SPORT_MISMATCH',
+        message: `${profile.code} is a ${profile.sport.code.toLowerCase()} profile; this is a ${sport} tournament.`,
+      });
+    let player = await this.database.player.findFirst({
+      where: { organizationId, profileId: profile.id },
+    });
+    const role = input.roleLabel ?? profile.primaryRole;
+    if (!player) {
+      player = await this.database.player.create({
+        data: {
+          organizationId,
+          profileId: profile.id,
+          displayName: profile.displayName,
+          nameBn: profile.nameBn,
+          nationality: profile.country,
+          playingRoles: sport === 'cricket' && role ? [role] : [],
+          footballPosition: sport === 'football' ? role : null,
+          battingStyle: profile.battingStyle,
+          bowlingStyle: profile.bowlingStyle,
+        },
+      });
+      await this.audit(organizationId, userId, 'player.created_from_profile', player.id, null, {
+        profileCode: profile.code,
+      });
+    } else if (player.deletedAt) {
+      player = await this.database.player.update({
+        where: { id: player.id },
+        data: { deletedAt: null, displayName: profile.displayName },
+      });
+    }
+    const elsewhere = await this.database.teamRoster.findFirst({
+      where: {
+        tournamentId,
+        playerId: player.id,
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'PENDING'] },
+        NOT: { teamId: input.teamId },
+      },
+      select: { team: { select: { name: true } } },
+    });
+    if (elsewhere)
+      throw new ConflictException({
+        code: 'PLAYER_IN_OTHER_TEAM',
+        message: `${profile.displayName} already plays for ${elsewhere.team.name} in this tournament.`,
+      });
+    const jerseyNumber = input.jerseyNumber ?? profile.preferredNumber ?? null;
+    const taken =
+      jerseyNumber === null
+        ? null
+        : await this.database.teamRoster.findFirst({
+            where: {
+              tournamentId,
+              teamId: input.teamId,
+              jerseyNumber,
+              deletedAt: null,
+              NOT: { playerId: player.id },
+            },
+            select: { id: true },
+          });
+    const entry = await this.upsertRoster(userId, organizationId, tournamentId, {
+      teamId: input.teamId,
+      playerId: player.id,
+      // The player's favourite number is only a suggestion; drop it when it is taken.
+      jerseyNumber: input.jerseyNumber ?? (taken ? null : jerseyNumber),
+      roleLabel: role,
+      isCaptain: false,
+      isViceCaptain: false,
+      isWicketkeeper: role === 'WICKETKEEPER' || role === 'GOALKEEPER',
+      startingEligible: true,
+    });
+    return {
+      ...entry,
+      player: { id: player.id, displayName: player.displayName },
+      profileCode: profile.code,
+    };
   }
 
   async removeRoster(

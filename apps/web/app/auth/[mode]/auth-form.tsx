@@ -24,7 +24,18 @@ const content: Record<Mode, { title: string; description: string }> = {
   },
 };
 
-export function AuthForm({ mode, token, apiUrl }: { mode: Mode; token: string; apiUrl: string }) {
+export function AuthForm({
+  mode,
+  token,
+  apiUrl,
+  next = '/dashboard',
+}: {
+  mode: Mode;
+  token: string;
+  apiUrl: string;
+  /** Same-site path to return to after signing in. */
+  next?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +53,7 @@ export function AuthForm({ mode, token, apiUrl }: { mode: Mode; token: string; a
           method: 'POST',
           body: JSON.stringify({ email: data.get('email'), password: data.get('password') }),
         });
-        router.push('/dashboard');
+        router.push(next);
         router.refresh();
         return;
       }

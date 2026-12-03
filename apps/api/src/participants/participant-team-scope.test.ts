@@ -29,6 +29,7 @@ function build({ codes, assigned = 0 }: { codes: string[]; assigned?: number }) 
     organizations as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { service, database };
 }

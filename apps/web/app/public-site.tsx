@@ -231,7 +231,7 @@ export function SiteHeader({
   current,
 }: {
   liveCount?: number | undefined;
-  current?: 'home' | 'live';
+  current?: 'home' | 'live' | 'players';
 }) {
   return (
     <header className="hp-header">
@@ -244,7 +244,12 @@ export function SiteHeader({
           Live
           {liveCount ? <span className="hp-nav__count">{liveCount}</span> : null}
         </Link>
-        <Link href="/#fixtures">Fixtures</Link>
+        <Link href="/players" aria-current={current === 'players' ? 'page' : undefined}>
+          Players
+        </Link>
+        <Link href="/#fixtures" className="hp-nav__minor">
+          Fixtures
+        </Link>
         <Link href="/#results">Results</Link>
         <Link href="/#tournaments">Tournaments</Link>
         <Link href="/#organizers" className="hp-nav__org">
@@ -303,5 +308,65 @@ export function SportFilterBar({
         </button>
       ))}
     </div>
+  );
+}
+
+export type PlayerSport = 'cricket' | 'football';
+
+export const playerRoles: Record<PlayerSport, Array<{ value: string; label: string }>> = {
+  cricket: [
+    { value: 'BATTER', label: 'Batter' },
+    { value: 'BOWLER', label: 'Bowler' },
+    { value: 'ALL_ROUNDER', label: 'All-rounder' },
+    { value: 'WICKETKEEPER', label: 'Wicketkeeper' },
+  ],
+  football: [
+    { value: 'GOALKEEPER', label: 'Goalkeeper' },
+    { value: 'DEFENDER', label: 'Defender' },
+    { value: 'MIDFIELDER', label: 'Midfielder' },
+    { value: 'FORWARD', label: 'Forward' },
+  ],
+};
+
+export const roleLabel = (value: string | null | undefined) =>
+  [...playerRoles.cricket, ...playerRoles.football].find((role) => role.value === value)?.label ??
+  null;
+
+export const playerPhotoUrl = (apiUrl: string, code: string, version: number | null) =>
+  version ? `${apiUrl}/public/players/${code}/photo?v=${version}` : null;
+
+/** Player photo, or initials on a colour picked from the ID so the same player always matches. */
+export function PlayerAvatar({
+  name,
+  code,
+  photoUrl,
+  size = 'md',
+}: {
+  name: string;
+  code: string;
+  photoUrl: string | null;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const palette = ['#0f3d2e', '#1f5f8b', '#7a3e9d', '#b4472f', '#2f6f4f', '#8a6a12', '#3d4f9e'];
+  const digits = Number(code.replace(/\D/g, '')) || 0;
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join('');
+  return (
+    <span
+      className={`pl-avatar pl-avatar--${size}`}
+      style={{ background: palette[digits % palette.length] }}
+      aria-hidden="true"
+    >
+      {photoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photoUrl} alt="" loading="lazy" />
+      ) : (
+        initials
+      )}
+    </span>
   );
 }

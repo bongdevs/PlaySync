@@ -266,6 +266,7 @@ model User {
   supportAccessGranted    SupportAccessGrant[]     @relation("SupportAccessAdmin")
   supportNotesCreated     SupportNote[]            @relation("SupportNoteAuthor")
   announcementsCreated    SystemAnnouncement[]     @relation("AnnouncementAuthor")
+  playerProfiles          PlayerProfile[]
 
   @@index([status, deletedAt])
   @@index([createdAt])
@@ -485,9 +486,10 @@ model Sport {
   createdAt     DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
 
-  tournaments Tournament[]
-  matches     Match[]
-  events      MatchEvent[]
+  tournaments    Tournament[]
+  matches        Match[]
+  events         MatchEvent[]
+  playerProfiles PlayerProfile[]
 
   @@index([status])
 }
@@ -681,6 +683,7 @@ model Player {
   battingStyle       String?   @db.VarChar(80)
   bowlingStyle       String?   @db.VarChar(80)
   footballPosition   String?   @db.VarChar(80)
+  profileId          String?   @db.Uuid
   privacy            Json      @default("{}")
   metadata           Json      @default("{}")
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
@@ -690,12 +693,48 @@ model Player {
   organization               Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   rosters                    TeamRoster[]
   profilePhoto               FileAsset?               @relation("PlayerPhoto", fields: [profilePhotoFileId], references: [id], onDelete: SetNull)
+  profile                    PlayerProfile?           @relation(fields: [profileId], references: [id], onDelete: SetNull)
   cricketStatistics          CricketPlayerStatistic[]
   cricketPlayerOfMatchAwards CricketMatchResult[]
 
   @@unique([organizationId, externalRef])
+  @@unique([organizationId, profileId])
+  @@index([profileId])
   @@index([organizationId, displayName])
   @@index([organizationId, deletedAt])
+}
+
+/// A player's own public identity on PlaySync, one per user per sport. Organizations
+/// link their own Player records to it when they add the profile to a squad.
+model PlayerProfile {
+  id               String    @id @default(uuid()) @db.Uuid
+  /// Short public ID such as CR-482193; the digits are unique across sports.
+  code             String    @unique @db.VarChar(16)
+  userId           String    @db.Uuid
+  sportId          String    @db.Uuid
+  displayName      String    @db.VarChar(120)
+  nameBn           String?   @db.VarChar(120)
+  city             String?   @db.VarChar(80)
+  country          String?   @db.Char(2)
+  birthYear        Int?
+  bio              String?   @db.VarChar(500)
+  primaryRole      String?   @db.VarChar(40)
+  battingStyle     String?   @db.VarChar(40)
+  bowlingStyle     String?   @db.VarChar(60)
+  preferredFoot    String?   @db.VarChar(10)
+  preferredNumber  Int?
+  photoKey         String?   @db.VarChar(700)
+  photoContentType String?   @db.VarChar(60)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime? @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sport   Sport    @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  players Player[]
+
+  @@unique([userId, sportId])
+  @@index([sportId, deletedAt, displayName])
 }
 
 model TeamRoster {
