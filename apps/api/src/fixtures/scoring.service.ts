@@ -569,6 +569,8 @@ export class ScoringService {
       select: {
         teamId: true,
         shirtNumber: true,
+        jerseyNumber: true,
+        isCaptain: true,
         player: { select: { id: true, displayName: true, footballPosition: true } },
       },
     });

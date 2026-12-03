@@ -6684,3 +6684,307 @@ a.os-btn {
   font-style: normal;
   font-weight: 750;
 }
+
+/* ---------- Public football live page (fl-*) ---------- */
+.fl-hero__board {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: var(--ps-space-4);
+}
+.fl-hero__team {
+  display: grid;
+  justify-items: center;
+  gap: var(--ps-space-2);
+  min-width: 0;
+  text-align: center;
+}
+.fl-hero__badge {
+  width: 3.75rem;
+  height: 3.75rem;
+  color: white;
+  font-size: 0.9rem;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 12%);
+}
+.fl-hero__team strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+.fl-hero__scorers {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  color: rgb(255 255 255 / 72%);
+  font-size: 0.82rem;
+  list-style: none;
+}
+.fl-hero__scorers span {
+  color: white;
+  font-weight: 700;
+}
+.fl-hero__score {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  padding-top: 0.4rem;
+}
+.fl-hero__score strong {
+  display: flex;
+  gap: 0.5rem;
+  font-size: clamp(2.6rem, 9vw, 3.6rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.fl-hero__score strong span {
+  color: rgb(255 255 255 / 45%);
+}
+.fl-hero__clock,
+.fl-hero__phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.fl-hero__phase {
+  color: #ffe1a8;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.fl-hero__clock i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: fl-pulse 1.4s ease-in-out infinite;
+}
+.fl-hero__clock em {
+  padding: 0 0.35rem;
+  border-radius: 0.3rem;
+  background: #f5b942;
+  color: #10131a;
+  font-style: normal;
+}
+.fl-hero__pens {
+  color: #ffe1a8;
+  font-weight: 800;
+}
+@keyframes fl-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.fl-card {
+  display: inline-block;
+  flex: none;
+  width: 0.6rem;
+  height: 0.82rem;
+  border-radius: 0.12rem;
+  background: #facc15;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  vertical-align: -0.1rem;
+}
+.fl-card--red {
+  background: #dc2626;
+}
+.fl-icon {
+  display: inline-grid;
+  width: 1.4rem;
+  place-items: center;
+  font-size: 1rem;
+}
+.fl-icon--sub {
+  color: #16a34a;
+  font-weight: 900;
+}
+.fl-icon--miss {
+  color: #dc2626;
+  font-weight: 900;
+}
+.fl-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fl-timeline li {
+  display: grid;
+  grid-template-columns: 3.4rem 1.4rem 1fr auto;
+  align-items: center;
+  gap: var(--ps-space-2);
+  padding: 0.65rem 0.25rem;
+  border-bottom: 1px solid var(--ps-border, rgb(0 0 0 / 8%));
+}
+.fl-timeline li:last-child {
+  border-bottom: 0;
+}
+.fl-timeline li.is-goal {
+  background: linear-gradient(90deg, rgb(22 163 74 / 10%), transparent 70%);
+}
+.fl-timeline__min {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--ps-accent, #0d9488);
+}
+.fl-timeline__text {
+  display: grid;
+  min-width: 0;
+}
+.fl-timeline__text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-timeline__text small {
+  color: var(--ps-muted, #64748b);
+}
+.fl-timeline__score {
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.4rem;
+  background: #0b1414;
+  color: white;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.fl-stats {
+  display: grid;
+  gap: 0.75rem;
+}
+.fl-stat {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr 2.2rem;
+  align-items: center;
+  gap: var(--ps-space-3);
+}
+.fl-stat > b {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.fl-stat > div {
+  display: grid;
+  gap: 0.3rem;
+  text-align: center;
+}
+.fl-stat small {
+  color: var(--ps-muted, #64748b);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.fl-stat__bar {
+  display: flex;
+  gap: 3px;
+  overflow: hidden;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 6%);
+}
+.fl-stat__bar i {
+  display: block;
+  height: 100%;
+  background: #0d9488;
+  transition: width 0.5s ease;
+}
+.fl-stat__bar i:last-child {
+  margin-left: auto;
+  background: #f59e0b;
+}
+.fl-lineups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--ps-space-4);
+}
+.fl-lineup {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fl-lineup li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  align-items: center;
+  gap: var(--ps-space-2);
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--ps-border, rgb(0 0 0 / 8%));
+}
+.fl-lineup li:last-child {
+  border-bottom: 0;
+}
+.fl-lineup--bench li {
+  color: var(--ps-muted, #64748b);
+}
+.fl-num {
+  color: var(--ps-muted, #64748b);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.fl-player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+.fl-player em {
+  padding: 0 0.35rem;
+  border-radius: 0.3rem;
+  background: #0b1414;
+  color: white;
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 800;
+}
+.fl-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.fl-off {
+  color: #dc2626;
+  font-weight: 800;
+}
+.fl-on {
+  color: #16a34a;
+  font-weight: 800;
+}
+.fl-subhead {
+  margin: var(--ps-space-4) 0 var(--ps-space-2);
+  color: var(--ps-muted, #64748b);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@media (max-width: 560px) {
+  .fl-hero__board {
+    gap: var(--ps-space-2);
+  }
+  .fl-hero__badge {
+    width: 2.9rem;
+    height: 2.9rem;
+  }
+  .fl-hero__team strong {
+    font-size: 0.9rem;
+  }
+  .fl-hero__scorers {
+    font-size: 0.72rem;
+  }
+  .fl-timeline li {
+    grid-template-columns: 2.8rem 1.2rem 1fr auto;
+  }
+}
