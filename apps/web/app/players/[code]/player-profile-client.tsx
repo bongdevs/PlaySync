@@ -95,10 +95,79 @@ type Profile = {
   bowlingStyle: string | null;
   preferredFoot: string | null;
   preferredNumber: number | null;
+  contactPhone: string | null;
+  contactWhatsapp: string | null;
+  contactEmail: string | null;
+  facebookUrl: string | null;
   createdAt: string;
   sport: 'cricket' | 'football';
   photoVersion: number | null;
 };
+/** wa.me wants the full international number with digits only. */
+function whatsappLink(number: string, country: string | null) {
+  let digits = number.replace(/\D/g, '');
+  if (!number.trim().startsWith('+') && digits.startsWith('0') && country === 'BD') {
+    digits = `88${digits}`;
+  }
+  return `https://wa.me/${digits}`;
+}
+
+function ContactLinks({ profile }: { profile: Profile }) {
+  const links = [
+    profile.contactPhone
+      ? {
+          key: 'phone',
+          label: 'Call',
+          value: profile.contactPhone,
+          href: `tel:${profile.contactPhone.replace(/[\s-]/g, '')}`,
+        }
+      : null,
+    profile.contactWhatsapp
+      ? {
+          key: 'whatsapp',
+          label: 'WhatsApp',
+          value: profile.contactWhatsapp,
+          href: whatsappLink(profile.contactWhatsapp, profile.country),
+        }
+      : null,
+    profile.contactEmail
+      ? {
+          key: 'email',
+          label: 'Email',
+          value: profile.contactEmail,
+          href: `mailto:${profile.contactEmail}`,
+        }
+      : null,
+    profile.facebookUrl
+      ? {
+          key: 'facebook',
+          label: 'Facebook',
+          value: profile.facebookUrl.replace(/^https:\/\/(www\.|m\.)?/, ''),
+          href: profile.facebookUrl,
+        }
+      : null,
+  ].filter((link) => link !== null);
+  if (!links.length) return null;
+  return (
+    <ul className="pp-contact" aria-label="Contact">
+      {links.map((link) => (
+        <li key={link.key}>
+          <a
+            href={link.href}
+            className={`pp-contact__link pp-contact__link--${link.key}`}
+            {...(link.key === 'whatsapp' || link.key === 'facebook'
+              ? { target: '_blank', rel: 'noopener noreferrer' }
+              : {})}
+          >
+            <b>{link.label}</b>
+            <span>{link.value}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 type ProfileData = {
   profile: Profile;
   career: CricketCareer | FootballCareer;
@@ -297,6 +366,7 @@ export function PlayerProfileClient({ apiUrl, code }: { apiUrl: string; code: st
             {profile.nameBn ? <p className="pp-hero__bn">{profile.nameBn}</p> : null}
             {facts.length ? <p className="pp-hero__facts">{facts.join(', ')}</p> : null}
             {profile.bio ? <p className="pp-hero__bio">{profile.bio}</p> : null}
+            <ContactLinks profile={profile} />
           </div>
           <div className="pp-id">
             <span>PlaySync ID</span>

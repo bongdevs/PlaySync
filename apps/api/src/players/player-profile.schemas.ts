@@ -9,6 +9,21 @@ const optionalText = (max: number) =>
     .nullable()
     .optional();
 
+/** Digits with an optional leading + and spaces or dashes, e.g. +880 1712-345678. */
+const phone = z
+  .string()
+  .trim()
+  .max(32)
+  .transform((value) => value || null)
+  .pipe(
+    z
+      .string()
+      .regex(/^\+?[\d\s-]{6,20}$/, 'Enter a phone number using digits only.')
+      .nullable(),
+  )
+  .nullable()
+  .optional();
+
 export const cricketRoles = ['BATTER', 'BOWLER', 'ALL_ROUNDER', 'WICKETKEEPER'] as const;
 export const footballRoles = ['GOALKEEPER', 'DEFENDER', 'MIDFIELDER', 'FORWARD'] as const;
 
@@ -39,6 +54,38 @@ const profileFields = {
   bowlingStyle: optionalText(60),
   preferredFoot: z.enum(['RIGHT', 'LEFT', 'BOTH']).nullable().optional(),
   preferredNumber: z.number().int().min(0).max(999).nullable().optional(),
+  contactPhone: phone,
+  contactWhatsapp: phone,
+  contactEmail: z
+    .string()
+    .trim()
+    .max(160)
+    .transform((value) => value || null)
+    .pipe(z.string().email('Enter a valid email address.').nullable())
+    .nullable()
+    .optional(),
+  facebookUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .transform((value) => {
+      if (!value) return null;
+      // Accept "facebook.com/name", "fb.com/name" or just the username.
+      if (/^https?:\/\//i.test(value)) return value;
+      if (/^(www\.|m\.)?(facebook|fb)\.com\//i.test(value)) return `https://${value}`;
+      return `https://facebook.com/${value.replace(/^@/, '')}`;
+    })
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^https:\/\/(www\.|m\.)?(facebook|fb)\.com\/[^\s]+$/i,
+          'Enter a Facebook profile link.',
+        )
+        .nullable(),
+    )
+    .nullable()
+    .optional(),
 };
 
 export const createProfileSchema = z

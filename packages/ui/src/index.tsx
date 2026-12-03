@@ -907,12 +907,14 @@ export function MobileBottomNavigation({ items }: { items: NavItem[] }) {
 const defaultDashboardItems: NavItem[] = [
   { label: 'Overview', href: '/dashboard', icon: 'O' },
   { label: 'Tournaments & matches', href: '/dashboard/tournaments', icon: 'T' },
+  { label: 'Player profile', href: '/dashboard/player-profile', icon: 'P' },
 ];
 
 export function OrganizerDashboardShell({
   children,
   title = 'Tournament overview',
-}: Readonly<{ children: ReactNode; title?: string }>) {
+  eyebrow = 'Organizer workspace',
+}: Readonly<{ children: ReactNode; title?: string; eyebrow?: string }>) {
   const [open, setOpen] = useState(false);
   return (
     <div className="ps-dashboard-shell">
@@ -933,7 +935,7 @@ export function OrganizerDashboardShell({
       <main className="ps-dashboard-main">
         <Header
           title={title}
-          eyebrow="Organizer workspace"
+          eyebrow={eyebrow}
           onMenuClick={() => setOpen(true)}
           actions={<Badge tone="success">System ready</Badge>}
         />

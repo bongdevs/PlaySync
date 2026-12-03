@@ -132,9 +132,6 @@ export function PlayersClient({ apiUrl }: { apiUrl: string }) {
                   ? `${data.total} ${data.total === 1 ? 'player matches' : 'players match'} “${query.trim()}”`
                   : `${data.total} ${data.total === 1 ? 'player' : 'players'}`}
           </p>
-          <Link href="/me" className="hp-btn hp-btn--amber">
-            Create your player profile
-          </Link>
         </div>
 
         {items.length ? (

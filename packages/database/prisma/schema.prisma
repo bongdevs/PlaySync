@@ -723,6 +723,11 @@ model PlayerProfile {
   bowlingStyle     String?   @db.VarChar(60)
   preferredFoot    String?   @db.VarChar(10)
   preferredNumber  Int?
+  /// Contact details the player chose to show on their public profile.
+  contactPhone     String?   @db.VarChar(32)
+  contactWhatsapp  String?   @db.VarChar(32)
+  contactEmail     String?   @db.VarChar(160)
+  facebookUrl      String?   @db.VarChar(300)
   photoKey         String?   @db.VarChar(700)
   photoContentType String?   @db.VarChar(60)
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)

@@ -1,9 +1,6 @@
-import { getFrontendConfig } from '@playsync/config';
-import type { Metadata } from 'next';
-import { MyProfilesClient } from './my-profiles-client';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'My player profiles' };
-
+/** Old address of the profile editor; it now lives in the dashboard. */
 export default function MyProfilesPage() {
-  return <MyProfilesClient apiUrl={getFrontendConfig('web').apiUrl} />;
+  redirect('/dashboard/player-profile');
 }

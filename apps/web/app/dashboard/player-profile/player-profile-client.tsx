@@ -1,18 +1,18 @@
 'use client';
 
+import { OrganizerDashboardShell } from '@playsync/ui';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { apiRequest } from '../lib/api-client';
+import { apiRequest } from '../../lib/api-client';
 import {
   PlayerAvatar,
   type PlayerSport,
-  SiteFooter,
-  SiteHeader,
   SportIcon,
   playerPhotoUrl,
   playerRoles,
   roleLabel,
-} from '../public-site';
+} from '../../public-site';
 
 type MyProfile = {
   id: string;
@@ -28,6 +28,10 @@ type MyProfile = {
   bowlingStyle: string | null;
   preferredFoot: string | null;
   preferredNumber: number | null;
+  contactPhone: string | null;
+  contactWhatsapp: string | null;
+  contactEmail: string | null;
+  facebookUrl: string | null;
   sport: PlayerSport;
   photoVersion: number | null;
   linkedTeams: number;
@@ -72,6 +76,10 @@ function ProfileForm({
       primaryRole: text(form, 'primaryRole') || null,
       preferredNumber: numberOrNull(form, 'preferredNumber'),
       bio: text(form, 'bio'),
+      contactPhone: text(form, 'contactPhone'),
+      contactWhatsapp: text(form, 'contactWhatsapp'),
+      contactEmail: text(form, 'contactEmail'),
+      facebookUrl: text(form, 'facebookUrl'),
       ...(sport === 'cricket'
         ? {
             battingStyle: text(form, 'battingStyle') || null,
@@ -180,8 +188,55 @@ function ProfileForm({
         <span>About you (optional)</span>
         <textarea name="bio" maxLength={500} rows={3} defaultValue={profile?.bio ?? ''} />
       </label>
+      <fieldset className="me-contact me-field--wide">
+        <legend>Contact for organizers (optional)</legend>
+        <p className="me-note">
+          Anything you fill in here is shown on your public profile so organizers can reach you.
+          Leave a box empty to keep it private.
+        </p>
+        <label className="me-field">
+          <span>Phone</span>
+          <input
+            name="contactPhone"
+            type="tel"
+            inputMode="tel"
+            maxLength={32}
+            placeholder="+880 1712-345678"
+            defaultValue={profile?.contactPhone ?? ''}
+          />
+        </label>
+        <label className="me-field">
+          <span>WhatsApp</span>
+          <input
+            name="contactWhatsapp"
+            type="tel"
+            inputMode="tel"
+            maxLength={32}
+            placeholder="+880 1712-345678"
+            defaultValue={profile?.contactWhatsapp ?? ''}
+          />
+        </label>
+        <label className="me-field">
+          <span>Email</span>
+          <input
+            name="contactEmail"
+            type="email"
+            maxLength={160}
+            defaultValue={profile?.contactEmail ?? ''}
+          />
+        </label>
+        <label className="me-field">
+          <span>Facebook</span>
+          <input
+            name="facebookUrl"
+            maxLength={300}
+            placeholder="facebook.com/your.name"
+            defaultValue={profile?.facebookUrl ?? ''}
+          />
+        </label>
+      </fieldset>
       <p className="me-note me-field--wide">
-        Everything on this form is public. Your email and phone number are never shown.
+        Everything else on this form is public too. Your account email is never shown.
       </p>
       <div className="me-actions me-field--wide">
         <button type="button" className="hp-btn me-btn-quiet" onClick={onCancel}>
@@ -195,7 +250,8 @@ function ProfileForm({
   );
 }
 
-export function MyProfilesClient({ apiUrl }: { apiUrl: string }) {
+export function PlayerProfileDashboardClient({ apiUrl }: { apiUrl: string }) {
+  const router = useRouter();
   const [user, setUser] = useState<{ displayName: string } | null>();
   const [profiles, setProfiles] = useState<MyProfile[]>([]);
   const [editing, setEditing] = useState<PlayerSport | null>(null);
@@ -215,8 +271,11 @@ export function MyProfilesClient({ apiUrl }: { apiUrl: string }) {
         setUser(me);
         await load();
       })
-      .catch(() => setUser(null));
-  }, [apiUrl]);
+      .catch(() => {
+        setUser(null);
+        router.replace('/auth/login?next=/dashboard/player-profile');
+      });
+  }, [apiUrl, router]);
 
   async function save(sport: PlayerSport, body: Record<string, unknown>) {
     const existing = profiles.find((profile) => profile.sport === sport);
@@ -277,33 +336,14 @@ export function MyProfilesClient({ apiUrl }: { apiUrl: string }) {
   }
 
   return (
-    <div className="hp">
-      <SiteHeader current="players" />
-      <section className="lw-hero pl-hero">
-        <h1>My player profiles</h1>
-        <p>
-          One profile per sport. Give your PlaySync ID to any organizer and they can add you to
-          their team.
+    <OrganizerDashboardShell title="Player profile" eyebrow="Your workspace">
+      <div className="pp-dash me-main">
+        <p className="me-intro">
+          Make one profile for each sport you play. Give your PlaySync ID to any organizer and they
+          can add you to their team. Your stats then build up on your{' '}
+          <Link href="/players">public player page</Link>.
         </p>
-      </section>
-
-      <main className="hp-main me-main">
         {user === undefined ? <p className="pp-loading">Loading…</p> : null}
-
-        {user === null ? (
-          <div className="lw-empty">
-            <h2>Sign in to create your player profile</h2>
-            <p>Your profile keeps your runs, wickets, goals and teams in one place.</p>
-            <div className="me-signin">
-              <Link href="/auth/login?next=/me" className="hp-btn hp-btn--amber">
-                Sign in
-              </Link>
-              <Link href="/auth/register" className="hp-btn me-btn-quiet">
-                Create an account
-              </Link>
-            </div>
-          </div>
-        ) : null}
 
         {notice ? (
           <p className="me-banner me-banner--ok" role="status">
@@ -415,8 +455,7 @@ export function MyProfilesClient({ apiUrl }: { apiUrl: string }) {
               );
             })
           : null}
-      </main>
-      <SiteFooter />
-    </div>
+      </div>
+    </OrganizerDashboardShell>
   );
 }
