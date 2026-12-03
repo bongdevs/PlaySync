@@ -27,7 +27,7 @@ type PlayerResponse = {
     runOuts: number;
     playerOfMatchAwards: number;
     player: { displayName: string };
-    team: { name: string } | null;
+    team: { id: string; name: string; shortName: string | null } | null;
   };
   career: {
     matches: number;
@@ -88,11 +88,24 @@ export function PublicPlayerClient({
       </PublicTournamentShell>
     );
   const player = data.current;
+  const base = `/tournaments/${encodeURIComponent(slug)}`;
   return (
     <PublicTournamentShell
       tournament={player.player.displayName}
       status={data.tournament.status}
       slug={slug}
+      links={[
+        { label: '← Tournament', href: base },
+        ...(player.team
+          ? [
+              {
+                label: player.team.shortName || player.team.name,
+                href: `${base}/teams/${player.team.id}`,
+              },
+            ]
+          : []),
+        { label: 'Points table', href: `${base}/standings` },
+      ]}
     >
       <div className="tournament-content">
         <Card

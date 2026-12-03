@@ -381,6 +381,34 @@ export class ScoringService {
               data: { status: 'COMPLETED', endedAt: input.occurredAt ?? new Date() },
             });
         }
+        if (input.eventType === 'START_MATCH') {
+          // The first ball of the first match starts the tournament if the organizer has not.
+          const started = await tx.tournament.updateMany({
+            where: {
+              id: tournamentId,
+              organizationId,
+              status: { in: ['REGISTRATION', 'SCHEDULED'] },
+            },
+            data: { status: 'ACTIVE' },
+          });
+          if (started.count) {
+            await tx.tournamentSetting.updateMany({
+              where: { tournamentId },
+              data: { registrationOpen: false },
+            });
+            await tx.auditLog.create({
+              data: {
+                organizationId,
+                actorUserId: userId,
+                actorType: 'USER',
+                action: 'tournament.status_changed',
+                entityType: 'Tournament',
+                entityId: tournamentId,
+                after: { status: 'ACTIVE', reason: 'first_match_started', matchId },
+              },
+            });
+          }
+        }
         if (['START_MATCH', 'COMPLETE_MATCH', 'ABANDON_MATCH'].includes(input.eventType)) {
           const recipients = await tx.organizationMember.findMany({
             where: { organizationId, status: 'ACTIVE', deletedAt: null },

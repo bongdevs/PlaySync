@@ -3,6 +3,7 @@
 import { Badge, Card, EmptyState, PublicTournamentShell, Skeleton, StatCard } from '@playsync/ui';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api-client';
+import { orderForOverview, PublicMatchList, type PublicFixture } from './public-match-list';
 
 type PublicTournament = {
   id: string;
@@ -50,6 +51,7 @@ function date(value: string | null, timezone: string): string {
 export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug: string }) {
   const [tournament, setTournament] = useState<PublicTournament>();
   const [error, setError] = useState('');
+  const [fixtures, setFixtures] = useState<PublicFixture[]>([]);
 
   useEffect(() => {
     apiRequest<PublicTournament>(apiUrl, `/public/tournaments/${encodeURIComponent(slug)}`)
@@ -57,6 +59,10 @@ export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug:
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : 'Tournament could not be loaded.'),
       );
+    // Matches are a bonus on the overview: if they fail to load, the page still works.
+    apiRequest<PublicFixture[]>(apiUrl, `/public/tournaments/${encodeURIComponent(slug)}/fixtures`)
+      .then(setFixtures)
+      .catch(() => setFixtures([]));
   }, [apiUrl, slug]);
 
   if (error) {
@@ -119,6 +125,19 @@ export function PublicTournamentClient({ apiUrl, slug }: { apiUrl: string; slug:
             }
           />
         </section>
+        {fixtures.length ? (
+          <Card title="Matches" description="Live matches, upcoming fixtures and results">
+            <PublicMatchList fixtures={orderForOverview(fixtures).slice(0, 6)} slug={slug} />
+            {fixtures.length > 6 ? (
+              <a
+                className="ps-button ps-button--outline ps-button--sm"
+                href={`/tournaments/${encodeURIComponent(slug)}/fixtures`}
+              >
+                All {fixtures.length} fixtures
+              </a>
+            ) : null}
+          </Card>
+        ) : null}
         {tournament.publicSettings.showSchedule !== false ? (
           <Card title="Registration period" description="Tournament registration schedule">
             <p>

@@ -2619,6 +2619,39 @@
   font-size: clamp(2.5rem, 12vw, 5rem);
   line-height: 1;
 }
+.public-match-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 var(--ps-space-3);
+  padding: 0;
+  list-style: none;
+}
+.public-match-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--ps-space-3);
+  align-items: center;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #e2e8ec;
+  border-radius: 12px;
+  background: #fff;
+}
+.public-match-row > div {
+  display: grid;
+  gap: 0.15rem;
+}
+.public-match-row small {
+  color: #52646b;
+}
+@media (max-width: 560px) {
+  .public-match-row {
+    grid-template-columns: 1fr auto;
+  }
+  .public-match-row > a {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
 .live-result {
   font-weight: 800;
   color: #0f766e;

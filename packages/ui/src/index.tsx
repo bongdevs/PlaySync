@@ -1027,9 +1027,26 @@ export function PublicTournamentShell({
   tournament,
   status,
   slug,
+  links,
   children,
-}: Readonly<{ tournament: string; status?: string; slug?: string; children: ReactNode }>) {
+}: Readonly<{
+  tournament: string;
+  status?: string;
+  slug?: string;
+  /** Page-specific navigation; replaces the default Overview, Fixtures and Standings links. */
+  links?: ReadonlyArray<{ label: string; href: string }>;
+  children: ReactNode;
+}>) {
   const tournamentBase = slug ? `/tournaments/${encodeURIComponent(slug)}` : '';
+  const navigation =
+    links ??
+    (slug
+      ? [
+          { label: 'Overview', href: tournamentBase },
+          { label: 'Fixtures', href: `${tournamentBase}/fixtures` },
+          { label: 'Standings', href: `${tournamentBase}/standings` },
+        ]
+      : []);
   return (
     <div className="ps-tournament-shell">
       <header className="ps-tournament-header">
@@ -1041,11 +1058,15 @@ export function PublicTournamentShell({
           <strong>{tournament}</strong>
           {status ? <Badge tone={status === 'ACTIVE' ? 'live' : 'brand'}>{status}</Badge> : null}
         </div>
-        <nav aria-label="Tournament navigation">
-          <a href={slug ? tournamentBase : '#overview'}>Overview</a>
-          <a href={slug ? `${tournamentBase}/fixtures` : '#schedule'}>Fixtures</a>
-          <a href={slug ? `${tournamentBase}/standings` : '#contact'}>Standings</a>
-        </nav>
+        {navigation.length ? (
+          <nav aria-label="Tournament navigation">
+            {navigation.map((link) => (
+              <a key={link.href} href={link.href}>
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
       </header>
       <main>{children}</main>
     </div>

@@ -27,6 +27,7 @@ type TeamResponse = {
   }>;
   matches: Array<{
     id: string;
+    matchId: string;
     outcome: string;
     winnerTeamId: string | null;
     isWalkover: boolean;
@@ -75,11 +76,17 @@ export function PublicTeamClient({
         </div>
       </PublicTournamentShell>
     );
+  const base = `/tournaments/${encodeURIComponent(slug)}`;
   return (
     <PublicTournamentShell
       tournament={data.standing.team.name}
       status={data.tournament.status}
       slug={slug}
+      links={[
+        { label: '← Tournament', href: base },
+        { label: 'All matches', href: `${base}/fixtures` },
+        { label: 'Points table', href: `${base}/standings` },
+      ]}
     >
       <div className="tournament-content">
         <Card title={data.standing.team.name} description={data.tournament.name}>
@@ -131,7 +138,13 @@ export function PublicTeamClient({
                       : 'Lost'
                     : result.outcome.replace('_', ' ')}
                   {result.isWalkover ? ' · walkover' : ''}
-                </small>
+                </small>{' '}
+                <a
+                  className="ps-button ps-button--sm ps-button--outline"
+                  href={`${base}/matches/${result.matchId}/live`}
+                >
+                  View scorecard
+                </a>
               </article>
             ))}
           </div>

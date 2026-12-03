@@ -92,7 +92,32 @@ type Snapshot = {
   } | null;
 };
 
-function FootballLive({ data, connected }: { data: Snapshot; connected: boolean }) {
+/** Links that make sense from a match: back to the tournament, both teams, and other matches. */
+function matchLinks(data: Snapshot, slug: string) {
+  const base = `/tournaments/${encodeURIComponent(slug)}`;
+  const teams = (data.match.participants ?? [])
+    .slice()
+    .sort((left) => (left.side === 'HOME' ? -1 : 1))
+    .map((participant) => ({
+      label: participant.team.shortName || participant.team.name,
+      href: `${base}/teams/${participant.teamId}`,
+    }));
+  return [
+    { label: '← Tournament', href: base },
+    ...teams,
+    { label: 'All matches', href: `${base}/fixtures` },
+  ];
+}
+
+function FootballLive({
+  data,
+  connected,
+  slug,
+}: {
+  data: Snapshot;
+  connected: boolean;
+  slug: string;
+}) {
   const state = data.snapshot?.state;
   const score =
     state?.score && typeof state.score === 'object'
@@ -105,7 +130,11 @@ function FootballLive({ data, connected }: { data: Snapshot; connected: boolean 
   const team = (side: 'HOME' | 'AWAY') =>
     data.match.participants?.find((entry) => entry.side === side)?.team;
   return (
-    <PublicTournamentShell tournament={data.match.tournament.name} status={data.match.status}>
+    <PublicTournamentShell
+      tournament={data.match.tournament.name}
+      status={data.match.status}
+      links={matchLinks(data, slug)}
+    >
       <div className="tournament-content">
         <Card
           title={`${data.match.code} live`}
@@ -213,7 +242,7 @@ export function PublicLiveClient({
   }, [apiUrl, slug, matchId]);
   if (error && !data)
     return (
-      <PublicTournamentShell tournament="Live match">
+      <PublicTournamentShell tournament="Live match" slug={slug}>
         <div className="tournament-content">
           <EmptyState title="Live match unavailable" description={error} />
         </div>
@@ -221,7 +250,7 @@ export function PublicLiveClient({
     );
   if (!data)
     return (
-      <PublicTournamentShell tournament="Live match">
+      <PublicTournamentShell tournament="Live match" slug={slug}>
         <div className="tournament-content">
           <Skeleton lines={8} />
         </div>
@@ -229,11 +258,19 @@ export function PublicLiveClient({
     );
   const state = data.snapshot?.state;
   if (state?.sport === 'football' || data.match.sport?.code === 'football')
-    return <FootballLive data={data} connected={connected} />;
-  return <CricketLive data={data} connected={connected} />;
+    return <FootballLive data={data} connected={connected} slug={slug} />;
+  return <CricketLive data={data} connected={connected} slug={slug} />;
 }
 
-function CricketLive({ data, connected }: { data: Snapshot; connected: boolean }) {
+function CricketLive({
+  data,
+  connected,
+  slug,
+}: {
+  data: Snapshot;
+  connected: boolean;
+  slug: string;
+}) {
   const state = data.snapshot?.state;
   const name = (playerId: string | undefined) =>
     playerId
@@ -263,12 +300,24 @@ function CricketLive({ data, connected }: { data: Snapshot; connected: boolean }
     : undefined;
   const previousInnings = (state?.innings ?? []).slice(0, -1);
   return (
-    <PublicTournamentShell tournament={data.match.tournament.name} status={data.match.status}>
+    <PublicTournamentShell
+      tournament={data.match.tournament.name}
+      status={data.match.status}
+      links={matchLinks(data, slug)}
+    >
       <div className="tournament-content">
         <Card
           title={`${data.match.code} · ${teamName('A')} vs ${teamName('B')}`}
           description={
-            state?.battingSide ? `${teamName(state.battingSide)} batting` : 'Waiting for the toss'
+            resultText || state?.status === 'COMPLETED'
+              ? 'Match complete'
+              : state?.status === 'ABANDONED'
+                ? 'Match abandoned'
+                : state?.inningsEnded
+                  ? 'Innings break'
+                  : state?.battingSide
+                    ? `${teamName(state.battingSide)} batting`
+                    : 'Waiting for the toss'
           }
         >
           <div className="live-score-grid">

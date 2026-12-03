@@ -59,6 +59,7 @@ export function useOfflineScoring<TEvent extends { sequence: number }>({
   const acceptedRef = useRef(onAccepted);
   const statusRef = useRef(onStatus);
   const reloadRef = useRef(reloadServer);
+  const queueChainRef = useRef<Promise<void>>(Promise.resolve());
 
   versionRef.current = serverVersion;
   acceptedRef.current = onAccepted;
@@ -76,44 +77,57 @@ export function useOfflineScoring<TEvent extends { sequence: number }>({
     setSyncing(true);
     try {
       let version = versionRef.current;
-      const commands = await listOfflineCommands(matchKey);
-      for (const command of commands) {
-        if (command.state === 'CONFLICT') {
-          statusRef.current('Synchronization paused for a command conflict.');
-          break;
-        }
-        if (command.expectedVersion !== version) {
-          await markOfflineConflict(
-            command.commandId,
-            `Expected server version ${command.expectedVersion}, but the server is at ${version}.`,
-          );
-          statusRef.current('Synchronization stopped because the match changed elsewhere.');
-          break;
-        }
-        try {
-          const saved = await apiRequest<TEvent>(apiUrl, command.path, {
-            method: 'POST',
-            body: JSON.stringify({
-              commandId: command.commandId,
-              expectedVersion: command.expectedVersion,
-              eventType: command.eventType,
-              payload: command.payload,
-              occurredAt: command.occurredAt,
-            }),
-          });
-          await removeOfflineCommand(command.commandId);
-          version = saved.sequence;
-          versionRef.current = version;
-          acceptedRef.current(saved);
-        } catch (error) {
-          if (error instanceof ApiRequestError && error.status === 0) {
-            statusRef.current('Offline. Commands remain safely queued on this device.');
+      let stopped = false;
+      // Commands queued while this run is uploading (a fast second tap) are picked up by the
+      // next pass instead of waiting for another trigger.
+      while (!stopped) {
+        const commands = await listOfflineCommands(matchKey);
+        if (!commands.length) break;
+        for (const command of commands) {
+          if (command.state === 'CONFLICT') {
+            statusRef.current('Synchronization paused for a command conflict.');
+            stopped = true;
             break;
           }
-          const message = error instanceof Error ? error.message : 'The command was rejected.';
-          await markOfflineConflict(command.commandId, message);
-          statusRef.current(`Synchronization stopped: ${message}`);
-          break;
+          if (command.expectedVersion !== version) {
+            await markOfflineConflict(
+              command.commandId,
+              `Expected server version ${command.expectedVersion}, but the server is at ${version}.`,
+            );
+            statusRef.current('Synchronization stopped because the match changed elsewhere.');
+            stopped = true;
+            break;
+          }
+          try {
+            const saved = await apiRequest<TEvent>(apiUrl, command.path, {
+              method: 'POST',
+              body: JSON.stringify({
+                commandId: command.commandId,
+                expectedVersion: command.expectedVersion,
+                eventType: command.eventType,
+                payload: command.payload,
+                occurredAt: command.occurredAt,
+              }),
+            });
+            // Advance the version before dropping the command, so a command queued in between
+            // never sees the old version with an empty queue.
+            version = saved.sequence;
+            versionRef.current = version;
+            await removeOfflineCommand(command.commandId);
+            acceptedRef.current(saved);
+            await refresh();
+          } catch (error) {
+            if (error instanceof ApiRequestError && error.status === 0) {
+              statusRef.current('Offline. Commands remain safely queued on this device.');
+              stopped = true;
+              break;
+            }
+            const message = error instanceof Error ? error.message : 'The command was rejected.';
+            await markOfflineConflict(command.commandId, message);
+            statusRef.current(`Synchronization stopped: ${message}`);
+            stopped = true;
+            break;
+          }
         }
       }
       await refresh();
@@ -131,21 +145,30 @@ export function useOfflineScoring<TEvent extends { sequence: number }>({
         statusRef.current('This scorer is read-only because another tab holds the write lease.');
         return;
       }
-      const current = await listOfflineCommands(matchKey);
-      if (current.some((command) => command.state === 'CONFLICT')) {
-        statusRef.current('Resolve the existing command conflict before scoring again.');
-        return;
-      }
-      const commandId = crypto.randomUUID();
-      await enqueueOfflineCommand({
-        commandId,
-        matchKey,
-        path,
-        eventType,
-        payload,
-        expectedVersion: versionRef.current + current.length,
-        occurredAt: occurredAt ?? new Date().toISOString(),
+      // Taps are written one at a time, so two quick taps never claim the same version.
+      const write = queueChainRef.current.then(async () => {
+        const current = await listOfflineCommands(matchKey);
+        if (current.some((command) => command.state === 'CONFLICT')) {
+          statusRef.current('Resolve the existing command conflict before scoring again.');
+          return false;
+        }
+        const last = current.at(-1);
+        await enqueueOfflineCommand({
+          commandId: crypto.randomUUID(),
+          matchKey,
+          path,
+          eventType,
+          payload,
+          expectedVersion: last ? last.expectedVersion + 1 : versionRef.current,
+          occurredAt: occurredAt ?? new Date().toISOString(),
+        });
+        return true;
       });
+      queueChainRef.current = write.then(
+        () => undefined,
+        () => undefined,
+      );
+      if (!(await write)) return;
       await refresh();
       statusRef.current(
         navigator.onLine

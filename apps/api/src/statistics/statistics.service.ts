@@ -346,9 +346,17 @@ export class StatisticsService {
       tournament,
       config: parseStandingsConfig(tournament.setting?.standingsConfig),
       standings,
+      players,
       leaderboards: {
-        batting: [...players].sort((a, b) => b.runs - a.runs).slice(0, 25),
-        bowling: [...players].sort((a, b) => b.wickets - a.wickets).slice(0, 25),
+        // Only players who batted or bowled: a squad member who never bowled is not a 0/0 bowler.
+        batting: players
+          .filter((row) => row.innings > 0)
+          .sort((a, b) => b.runs - a.runs)
+          .slice(0, 25),
+        bowling: players
+          .filter((row) => row.ballsBowled > 0)
+          .sort((a, b) => b.wickets - a.wickets || Number(a.economy) - Number(b.economy))
+          .slice(0, 25),
         fielding: [...players]
           .sort(
             (a, b) => b.catches + b.stumpings + b.runOuts - (a.catches + a.stumpings + a.runOuts),
@@ -598,7 +606,7 @@ export class StatisticsService {
         'stumpings',
         'run_outs',
       ].join(','),
-      ...summary.leaderboards.batting.map((row) =>
+      ...summary.players.map((row) =>
         [
           row.player.displayName,
           row.team?.name,

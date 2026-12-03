@@ -186,7 +186,7 @@ function CricketScorerClient({
     }
   }, [displayEvents]);
   async function submit(payload: Record<string, unknown>, eventType = 'RECORD_DELIVERY') {
-    if (busy || offline.syncing || !matchId) return;
+    if (busy || !matchId) return;
     await offline.queue({ eventType, payload });
   }
   function undo() {
@@ -278,8 +278,8 @@ function CricketScorerClient({
                   : needsBowler
                     ? 'The over is complete. Choose the bowler for the next over.'
                     : 'Scoring controls are active.';
-  const scoringKeysRef = useRef({ deliveryReady, busy, syncing: offline.syncing });
-  scoringKeysRef.current = { deliveryReady, busy, syncing: offline.syncing };
+  const scoringKeysRef = useRef({ deliveryReady, busy });
+  scoringKeysRef.current = { deliveryReady, busy };
   const submitRef = useRef(submit);
   submitRef.current = submit;
   const undoRef = useRef(undo);
@@ -288,8 +288,8 @@ function CricketScorerClient({
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
-      const { deliveryReady: ready, busy: working, syncing } = scoringKeysRef.current;
-      if (working || syncing || !ready) return;
+      const { deliveryReady: ready, busy: working } = scoringKeysRef.current;
+      if (working || !ready) return;
       const key = event.key;
       if (/^[0-6]$/.test(key)) void submitRef.current({ runs: Number(key) });
       else if (key.toLowerCase() === 'w') setDialog('wicket');
