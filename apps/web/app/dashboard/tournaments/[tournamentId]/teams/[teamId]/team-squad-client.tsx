@@ -749,6 +749,15 @@ export function TeamSquadClient({
                             </em>
                           ) : null}
                         </div>
+                        <small className="tw-player__meta">
+                          {[
+                            roleKey ? roleText(roleKey) : 'No role',
+                            entry.player.nationality,
+                            playerCode(entry.player.id),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
                       </td>
                       <td data-label="Role">
                         {roleKey ? (

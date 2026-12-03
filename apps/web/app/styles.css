@@ -5561,3 +5561,175 @@ a.tw-btn--primary {
     margin-left: 0;
   }
 }
+
+.tw-player__meta {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  /* Squad rows: jersey | name + meta line | actions. */
+  .tw-table--squad tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    align-items: center;
+  }
+
+  .tw-table--squad td.tw-table__num {
+    grid-column: 1;
+    width: auto;
+    padding: 0;
+  }
+
+  .tw-table--squad td[data-label='Player'] {
+    display: grid;
+    grid-column: 2;
+    gap: 0.15rem;
+    padding: 0;
+  }
+
+  .tw-table--squad td.tw-table__actions {
+    grid-column: 3;
+    width: auto;
+    padding: 0;
+  }
+
+  .tw-table--squad td[data-label]::before,
+  .tw-table--squad td[data-label='Role'],
+  .tw-table--squad td[data-label='Country'],
+  .tw-table--squad td[data-label='Player ID'],
+  .tw-table--squad .tw-player__avatar {
+    display: none;
+  }
+
+  .tw-player__meta {
+    display: block;
+    overflow: hidden;
+    color: var(--ps-text-muted);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tw-header--team {
+    padding: var(--ps-space-4);
+  }
+}
+
+@media (max-width: 34rem) {
+  /* Setup steps: numbers only, with the current step named. */
+  .setup-steps {
+    display: flex;
+    margin-bottom: var(--ps-space-5);
+  }
+
+  .setup-steps li {
+    flex: 0 0 auto;
+    padding: 0.6rem;
+    border: 0 !important;
+  }
+
+  .setup-steps li > div {
+    display: none;
+  }
+
+  .setup-steps li.is-current {
+    flex: 1 1 auto;
+  }
+
+  .setup-steps li.is-current > div {
+    display: grid;
+  }
+
+  .tw-table--squad .tw-btn--sm {
+    padding: 0 0.6rem;
+  }
+}
+
+/* Grid children default to min-width: auto, so a wide table would stretch the page. */
+.th-content {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.th-content > *,
+.th-panel {
+  min-width: 0;
+}
+
+/* Mobile polish for public and overview pages. */
+.ps-tournament-header nav a,
+.th-filter button,
+.th-filter a {
+  white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+  .th-filter {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tp-hero__stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tp-hero__stats div {
+    min-width: 0;
+    padding: var(--ps-space-2);
+  }
+
+  .tp-hero__stats dd {
+    font-size: 1.15rem;
+  }
+
+  .ov-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ps-space-3);
+  }
+
+  .ov-stats dt {
+    font-size: 0.6rem;
+  }
+
+  .ov-stats dd {
+    font-size: 1.3rem;
+  }
+}
+
+.ps-tournament-header nav {
+  scrollbar-width: none;
+}
+
+@media (max-width: 34rem) {
+  .setup-steps li.is-current {
+    min-width: 0;
+  }
+
+  .setup-steps li.is-current > div {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .setup-steps li.is-current small {
+    display: none;
+  }
+}
+
+@media (max-width: 34rem) {
+  .setup-steps {
+    justify-content: space-between;
+  }
+
+  .setup-steps li {
+    padding: 0.45rem;
+  }
+
+  .setup-steps li.is-current {
+    flex: 1 0 auto;
+  }
+}
