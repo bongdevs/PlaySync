@@ -122,6 +122,21 @@ export class StatisticsService {
     });
     if (!match)
       throw new NotFoundException({ code: 'MATCH_NOT_FOUND', message: 'Match not found.' });
+    // Without an explicit choice, keep the player of the match the scorer picked.
+    if (!playerOfMatchId) {
+      const reversed = new Set(
+        match.events
+          .filter((event) => event.eventType === 'REVERSE_EVENT')
+          .map((event) => Number((event.payload as Record<string, unknown>).targetSequence)),
+      );
+      const picked = [...match.events]
+        .reverse()
+        .find(
+          (event) => event.eventType === 'SET_PLAYER_OF_MATCH' && !reversed.has(event.sequence),
+        );
+      const player = (picked?.payload as Record<string, unknown> | undefined)?.player;
+      playerOfMatchId = typeof player === 'string' && player ? player : null;
+    }
     if (playerOfMatchId) {
       const roster = await this.database.teamRoster.findFirst({
         where: {

@@ -208,6 +208,27 @@ export class ScoringService {
         code: 'MATCH_RESULT_FINAL',
         message: 'A confirmed match result must be reopened before scoring can change.',
       });
+    if (input.eventType === 'SET_PLAYER_OF_MATCH' && input.payload.player) {
+      const player = input.payload.player;
+      const rostered =
+        typeof player === 'string'
+          ? await this.database.teamRoster.count({
+              where: {
+                tournamentId,
+                playerId: player,
+                deletedAt: null,
+                teamId: {
+                  in: match.participants.flatMap((entry) => (entry.teamId ? [entry.teamId] : [])),
+                },
+              },
+            })
+          : 0;
+      if (!rostered)
+        throw new ConflictException({
+          code: 'PLAYER_OF_MATCH_INVALID',
+          message: 'Player of the match must play for one of the two teams.',
+        });
+    }
     if (match.sport.code === 'football' && input.eventType === 'CONFIRM_LINEUP') {
       const side = input.payload.side;
       const participant = match.participants.find((entry) => entry.side === side);
@@ -506,8 +527,10 @@ export class ScoringService {
       select: {
         id: true,
         code: true,
+        name: true,
         status: true,
         sport: { select: { code: true } },
+        cricketResult: { select: { playerOfMatchId: true } },
         participants: {
           where: { deletedAt: null },
           select: {
@@ -569,10 +592,14 @@ export class ScoringService {
         },
       });
       state = this.projectEvents('cricket', events, rules);
-      commentary = cricketCommentary(this.cricketEvents(events), this.cricketSettings(rules));
+      commentary = cricketCommentary(this.cricketEvents(events), this.cricketSettings(rules), 1000);
     } else if (!snapshot) {
       state = this.projectEvents(match.sport.code, [], rules);
     }
+    // The organizer's confirmed player of the match wins over the scorer's pick.
+    const confirmedPlayerOfMatch = match.cricketResult?.playerOfMatchId;
+    if (confirmedPlayerOfMatch && state && typeof state === 'object')
+      state = { ...(state as Record<string, unknown>), playerOfMatch: confirmedPlayerOfMatch };
     const { setting: _setting, id: _tournamentId, ...tournament } = match.tournament;
     void _setting;
     void _tournamentId;

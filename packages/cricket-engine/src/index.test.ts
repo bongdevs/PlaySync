@@ -102,6 +102,15 @@ describe('cricket event sourced engine', () => {
     expect(project(state).striker).toBe('b2');
     expect(project(state).lastOver).toEqual(['1B', '3LB', '2WD', '1WD']);
   });
+  it('records, changes and clears the player of the match', () => {
+    let state = setup();
+    state = run(state, 'SET_PLAYER_OF_MATCH', { player: 'b1' });
+    expect(project(state).playerOfMatch).toBe('b1');
+    state = run(state, 'SET_PLAYER_OF_MATCH', { player: 'w1' });
+    expect(project(state).playerOfMatch).toBe('w1');
+    state = run(state, 'SET_PLAYER_OF_MATCH', { player: null });
+    expect(project(state).playerOfMatch).toBeUndefined();
+  });
   it('swaps strike on request', () => {
     let state = setup();
     state = run(state, 'SWAP_STRIKE');

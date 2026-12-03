@@ -41,6 +41,7 @@ export type CommandType =
   | 'END_INNINGS'
   | 'ABANDON_MATCH'
   | 'COMPLETE_MATCH'
+  | 'SET_PLAYER_OF_MATCH'
   | 'REVERSE_EVENT'
   | 'CORRECT_EVENT';
 
@@ -96,6 +97,8 @@ export type CricketState = {
   innings: InningsState[];
   currentInnings?: number;
   result?: { winner?: TeamSide; tie?: boolean; noResult?: boolean; margin?: string };
+  /** Player of the match chosen by the scorer; the organizer can still override it. */
+  playerOfMatch?: string;
   version: number;
   processedCommands: Record<string, number>;
 };
@@ -372,6 +375,10 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       next.status = 'COMPLETED';
       next.result ??= deriveResult(next);
       break;
+    case 'SET_PLAYER_OF_MATCH':
+      if (typeof p.player === 'string' && p.player) next.playerOfMatch = p.player;
+      else delete next.playerOfMatch;
+      break;
     case 'REVERSE_EVENT':
       break;
     case 'CORRECT_EVENT':
@@ -490,12 +497,21 @@ export function project(state: CricketState) {
     battingSide: i?.batting,
     inningsEnded: i?.ended ?? false,
     maxOvers: state.settings.overs,
+    ballsPerOver: state.settings.ballsPerOver,
+    toss: state.toss,
     innings: state.innings.map((entry) => ({
       batting: entry.batting,
       score: entry.score,
       wickets: entry.wickets,
       overs: oversText(entry.legalBalls),
+      legalBalls: entry.legalBalls,
       ended: entry.ended,
+      striker: entry.striker,
+      nonStriker: entry.nonStriker,
+      batters: entry.batters,
+      bowlers: entry.bowlers,
+      extras: entry.extras,
+      fallOfWickets: entry.fallOfWickets,
     })),
     score: i?.score ?? 0,
     wickets: i?.wickets ?? 0,
@@ -522,6 +538,7 @@ export function project(state: CricketState) {
           (state.settings.overs * state.settings.ballsPerOver - i.legalBalls)
         : undefined,
     result: state.result,
+    playerOfMatch: state.playerOfMatch,
   };
 }
 
@@ -534,6 +551,10 @@ export type CommentaryEntry = {
   runs: number;
   label: string;
   wicket?: string;
+  /** Fielder credited with a catch, stumping or run-out, when the scorer recorded one. */
+  fielder?: string;
+  /** The batter dismissed; differs from `batter` when the non-striker is run out. */
+  outBatter?: string;
 };
 
 /**
@@ -592,6 +613,12 @@ export function commentary(
       runs: runs + wides + (p.noBall ? 1 : 0) + byes + legByes + Number(p.penalty ?? 0),
       label: parts.join(', '),
       wicket: typeof p.wicket === 'string' ? p.wicket : undefined,
+      fielder: typeof p.fielder === 'string' ? p.fielder : undefined,
+      outBatter: p.wicket
+        ? typeof p.outBatter === 'string' && p.wicket === 'RUN_OUT'
+          ? p.outBatter
+          : batter
+        : undefined,
     });
   }
   return entries.reverse().slice(0, limit);

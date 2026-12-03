@@ -144,6 +144,8 @@ function CricketScorerClient({
   const [outBatter, setOutBatter] = useState('');
   const [runOutRuns, setRunOutRuns] = useState(0);
   const [incoming, setIncoming] = useState('');
+  // Player of the match choice (null follows the recorded pick).
+  const [potmChoice, setPotmChoice] = useState<string | null>(null);
 
   const path = useMemo(
     () => `/organizations/${organizationId}/tournaments/${tournamentId}/matches/${matchId}/events`,
@@ -1033,18 +1035,83 @@ function CricketScorerClient({
     );
   })();
 
+  // ---- Player of the match ----
+  const recordedPotm = state?.playerOfMatch ?? '';
+  const potmSelected = potmChoice ?? recordedPotm;
+  const potmCandidates: PlayerOption[] = (['A', 'B'] as TeamSide[])
+    .flatMap((side) =>
+      playersOf(side).map((entry) => {
+        let runs = 0;
+        let balls = 0;
+        let wickets = 0;
+        let conceded = 0;
+        let bowled = false;
+        for (const entryInnings of innings) {
+          const batter = entryInnings.batters[entry.player.id];
+          if (batter) {
+            runs += batter.runs;
+            balls += batter.balls;
+          }
+          const bowler = entryInnings.bowlers[entry.player.id];
+          if (bowler) {
+            bowled = true;
+            wickets += bowler.wickets;
+            conceded += bowler.runs;
+          }
+        }
+        const parts = [
+          balls ? `${runs} (${balls})` : '',
+          bowled ? `${wickets}/${conceded}` : '',
+        ].filter(Boolean);
+        return {
+          impact: runs + wickets * 20,
+          option: {
+            id: entry.player.id,
+            name: entry.player.displayName,
+            meta: `${teamShort(side)}${parts.length ? ` · ${parts.join(' · ')}` : ''}`,
+          },
+        };
+      }),
+    )
+    .sort((a, b) => b.impact - a.impact)
+    .map((entry) => entry.option);
+  const potmPicker = (
+    <div className="cs-field">
+      <span className="cs-field__label">Player of the match</span>
+      <PlayerChips
+        players={potmCandidates}
+        selected={potmSelected ? [potmSelected] : []}
+        labels={['🏅 POTM']}
+        onSelect={(id) => setPotmChoice(potmSelected === id ? '' : id)}
+        empty="No players on the team lists."
+      />
+    </div>
+  );
+  async function savePlayerOfMatch() {
+    if (potmSelected === recordedPotm) return;
+    tap();
+    await submit({ player: potmSelected || null }, 'SET_PLAYER_OF_MATCH');
+    setPotmChoice(null);
+  }
+
   const completePanel = canCompleteMatch ? (
     <Panel
       tone="success"
       title="Both innings complete"
-      subtitle="Check the scorecard, then confirm the result to publish it."
+      subtitle="Check the scorecard, pick the player of the match, then confirm the result."
     >
       <p className="cs-result">{resultText}</p>
+      {potmPicker}
       <div className="cs-cta">
         <Button
           onClick={() => {
             tap();
-            void submit({}, 'COMPLETE_MATCH');
+            void (async () => {
+              if (potmSelected !== recordedPotm)
+                await submit({ player: potmSelected || null }, 'SET_PLAYER_OF_MATCH');
+              setPotmChoice(null);
+              await submit({}, 'COMPLETE_MATCH');
+            })();
           }}
         >
           Confirm result
@@ -1059,6 +1126,24 @@ function CricketScorerClient({
   const finishedPanel = matchFinished ? (
     <Panel tone="success" title="Match complete" subtitle="The result is published.">
       <p className="cs-result">{state?.status === 'ABANDONED' ? 'Match abandoned' : resultText}</p>
+      {state?.status === 'COMPLETED' ? (
+        <>
+          {recordedPotm ? (
+            <p className="cs-potm">
+              🏅 Player of the match: <strong>{nameOf(recordedPotm)}</strong>
+            </p>
+          ) : null}
+          {potmPicker}
+          <div className="cs-cta">
+            <Button
+              disabled={potmSelected === recordedPotm}
+              onClick={() => void savePlayerOfMatch()}
+            >
+              {recordedPotm ? 'Update player of the match' : 'Save player of the match'}
+            </Button>
+          </div>
+        </>
+      ) : null}
     </Panel>
   ) : null;
 
