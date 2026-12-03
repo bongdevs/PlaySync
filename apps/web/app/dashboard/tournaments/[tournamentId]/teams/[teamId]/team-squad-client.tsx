@@ -1,12 +1,9 @@
 'use client';
 
 import {
-  Badge,
+  AlertDialog,
   Breadcrumb,
   Button,
-  Card,
-  EmptyState,
-  AlertDialog,
   Input,
   Modal,
   OrganizerDashboardShell,
@@ -14,9 +11,25 @@ import {
   Skeleton,
 } from '@playsync/ui';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { apiRequest } from '../../../../../lib/api-client';
 import type { CurrentUser, Tournament } from '../../../types';
+import {
+  ArrowLeftIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  TrashIcon,
+  UsersIcon,
+} from '../team-icons';
 
 type Team = {
   id: string;
@@ -99,6 +112,8 @@ export function TeamSquadClient({
   const [players, setPlayers] = useState<Player[]>([]);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<'new' | 'existing' | null>(null);
+  const [teamSettingsOpen, setTeamSettingsOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newJersey, setNewJersey] = useState('');
   const [existingJersey, setExistingJersey] = useState('');
@@ -463,6 +478,7 @@ export function TeamSquadClient({
           primaryColor: form.get('primaryColor') || null,
         }),
       });
+      setTeamSettingsOpen(false);
       setNotice('Team details updated.');
       await load();
     } catch (caught) {
@@ -480,6 +496,11 @@ export function TeamSquadClient({
     );
   }
 
+  const squadTarget = 11;
+  const captain = roster.find((entry) => entry.isCaptain);
+  const viceCaptain = roster.find((entry) => entry.isViceCaptain);
+  const teamColor = team.primaryColor || '#0a8484';
+
   return (
     <OrganizerDashboardShell title={`${team.name} squad`}>
       <Breadcrumb
@@ -491,30 +512,46 @@ export function TeamSquadClient({
         ]}
       />
 
-      <section className="team-squad-hero">
-        <div
-          className="team-squad-hero__mark"
-          style={{ background: team.primaryColor || '#0a8484' }}
-          aria-hidden="true"
-        >
+      <header
+        className="tw-header tw-header--team"
+        style={{ '--tw-team': teamColor } as CSSProperties}
+      >
+        <span className="tw-header__badge" aria-hidden="true">
           {(team.shortName || team.name).slice(0, 3).toUpperCase()}
-        </div>
-        <div>
-          <Badge tone="success">Tournament team</Badge>
-          <p className="setup-hero__eyebrow">{tournament.name}</p>
+        </span>
+        <div className="tw-header__main">
+          <p className="tw-eyebrow">{tournament.name} · Squad</p>
           <h1>{team.name}</h1>
-          <p>
-            Add players directly to this team. Every player created here is automatically placed in
-            this tournament squad.
+          <p className="tw-header__meta">
+            {team.shortName ? <span>{team.shortName}</span> : null}
+            <span>
+              {roster.length} player{roster.length === 1 ? '' : 's'}
+            </span>
+            {team.managerName ? <span>Manager: {team.managerName}</span> : null}
           </p>
         </div>
-        <Link
-          className="ps-button ps-button--outline ps-button--md"
-          href={`/dashboard/tournaments/${tournamentId}/teams`}
-        >
-          All teams
-        </Link>
-      </section>
+        <div className="tw-header__actions">
+          <Link
+            className="tw-btn tw-btn--quiet"
+            href={`/dashboard/tournaments/${tournamentId}/teams`}
+          >
+            <ArrowLeftIcon />
+            All teams
+          </Link>
+          <button
+            type="button"
+            className="tw-btn tw-btn--secondary"
+            onClick={() => setTeamSettingsOpen(true)}
+          >
+            <SettingsIcon />
+            Team settings
+          </button>
+          <button type="button" className="tw-btn tw-btn--primary" onClick={() => setAdding('new')}>
+            <PlusIcon />
+            Add player
+          </button>
+        </div>
+      </header>
 
       <ol className="setup-steps" aria-label="Tournament setup progress">
         <li className="is-complete">
@@ -559,18 +596,400 @@ export function TeamSquadClient({
           {error}
         </p>
       ) : null}
-      {notice ? (
+      {notice && !adding ? (
         <p className="form-notice form-notice--success" role="status">
           {notice}
         </p>
       ) : null}
 
-      <div className="squad-layout">
-        <Card
-          title="Add a new player"
-          description={`Create a player directly inside ${team.name}.`}
-          className="setup-form-card"
-        >
+      <dl className="tw-stats">
+        <div>
+          <dt>Squad size</dt>
+          <dd>
+            {roster.length}
+            <small> / {squadTarget}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Captain</dt>
+          <dd className="tw-stats__text">
+            {captain ? captain.player.displayName : <span className="tw-muted">Not set</span>}
+          </dd>
+        </div>
+        <div>
+          <dt>Vice-captain</dt>
+          <dd className="tw-stats__text">
+            {viceCaptain ? (
+              viceCaptain.player.displayName
+            ) : (
+              <span className="tw-muted">Not set</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Roles</dt>
+          <dd className="tw-stats__roles">
+            {roleOptions.map((option) => (
+              <span key={option.value} title={option.label}>
+                {option.label.replace('Wicketkeeper', 'Keeper')}{' '}
+                <b>{roleCounts.get(option.value) ?? 0}</b>
+              </span>
+            ))}
+          </dd>
+        </div>
+      </dl>
+
+      <section className="tw-panel">
+        <div className="tw-panel__head">
+          <div>
+            <h2>Players</h2>
+            <p>Edit a player to change jersey, role, captain or vice-captain.</p>
+          </div>
+          {roster.length ? (
+            <div className="tw-toolbar">
+              <label className="tw-search">
+                <SearchIcon />
+                <input
+                  type="search"
+                  placeholder="Name or jersey"
+                  aria-label="Search players"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <select
+                className="tw-select"
+                aria-label="Sort players"
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value as 'jersey' | 'name' | 'role')}
+              >
+                <option value="jersey">Sort by jersey</option>
+                <option value="name">Sort by name</option>
+                <option value="role">Sort by role</option>
+              </select>
+            </div>
+          ) : null}
+        </div>
+
+        {roster.length ? (
+          <>
+            <div className="tw-segments" role="group" aria-label="Filter by role">
+              {[
+                { value: 'ALL', label: 'All', count: roster.length },
+                ...roleOptions.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                  count: roleCounts.get(option.value) ?? 0,
+                })),
+                ...(roleCounts.get('NONE')
+                  ? [{ value: 'NONE', label: 'No role', count: roleCounts.get('NONE') ?? 0 }]
+                  : []),
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={roleFilter === option.value}
+                  disabled={option.value !== 'ALL' && !option.count}
+                  onClick={() => setRoleFilter(option.value)}
+                >
+                  {option.label}
+                  <small>{option.count}</small>
+                </button>
+              ))}
+            </div>
+            <table className="tw-table tw-table--squad">
+              <thead>
+                <tr>
+                  <th scope="col" className="tw-table__num">
+                    #
+                  </th>
+                  <th scope="col">Player</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Country</th>
+                  <th scope="col">Player ID</th>
+                  <th scope="col">
+                    <span className="ps-visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shownRoster.map((entry) => {
+                  const roleKey = roleKeyOf(entry);
+                  const jersey = jerseyOf(entry);
+                  return (
+                    <tr key={entry.id}>
+                      <td className="tw-table__num" data-label="Jersey">
+                        {jersey !== null ? (
+                          <span className="tw-jersey">{jersey}</span>
+                        ) : (
+                          <span className="tw-jersey tw-jersey--empty" title="No jersey number">
+                            –
+                          </span>
+                        )}
+                      </td>
+                      <td data-label="Player">
+                        <div className="tw-player">
+                          <span className="tw-player__avatar" aria-hidden="true">
+                            {initials(entry.player.displayName)}
+                          </span>
+                          <strong>{entry.player.displayName}</strong>
+                          {entry.isCaptain ? (
+                            <em className="tw-tag tw-tag--captain" title="Captain">
+                              C
+                            </em>
+                          ) : null}
+                          {entry.isViceCaptain ? (
+                            <em className="tw-tag" title="Vice-captain">
+                              VC
+                            </em>
+                          ) : null}
+                          {entry.isWicketkeeper ? (
+                            <em className="tw-tag" title="Wicketkeeper">
+                              WK
+                            </em>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td data-label="Role">
+                        {roleKey ? (
+                          <span className="tw-role">{roleText(roleKey)}</span>
+                        ) : (
+                          <span className="tw-muted">Not set</span>
+                        )}
+                      </td>
+                      <td data-label="Country">
+                        {entry.player.nationality ?? <span className="tw-muted">—</span>}
+                      </td>
+                      <td data-label="Player ID">
+                        <code className="tw-code" title="Use this ID to find the player">
+                          {playerCode(entry.player.id)}
+                        </code>
+                      </td>
+                      <td className="tw-table__actions">
+                        <button
+                          type="button"
+                          className="tw-btn tw-btn--secondary tw-btn--sm"
+                          disabled={busy}
+                          onClick={() => openEdit(entry)}
+                          aria-label={`Edit ${entry.player.displayName}`}
+                        >
+                          <PencilIcon />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="tw-icon-btn tw-icon-btn--danger"
+                          disabled={busy}
+                          onClick={() => setRemoving(entry)}
+                          aria-label={`Remove ${entry.player.displayName}`}
+                          title="Remove from squad"
+                        >
+                          <TrashIcon />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!shownRoster.length ? (
+                  <tr>
+                    <td colSpan={6} className="tw-table__empty">
+                      No players match.{' '}
+                      <button
+                        type="button"
+                        className="tw-link"
+                        onClick={() => {
+                          setSearch('');
+                          setRoleFilter('ALL');
+                        }}
+                      >
+                        Clear filters
+                      </button>
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </>
+        ) : (
+          <div className="tw-empty">
+            <span className="tw-empty__icon">
+              <UsersIcon size={22} />
+            </span>
+            <strong>No players in {team.name} yet</strong>
+            <p>Create new players or add existing ones by name or player ID.</p>
+            <div className="tw-empty__actions">
+              <button
+                type="button"
+                className="tw-btn tw-btn--primary"
+                onClick={() => setAdding('new')}
+              >
+                <PlusIcon />
+                Add player
+              </button>
+              {availablePlayers.length ? (
+                <button
+                  type="button"
+                  className="tw-btn tw-btn--secondary"
+                  onClick={() => setAdding('existing')}
+                >
+                  <SearchIcon />
+                  Find existing player
+                </button>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {roster.length ? (
+        <div className="setup-next-action">
+          <div>
+            <span>Next step</span>
+            <strong>
+              {roster.length < squadTarget && tournament.sport.code === 'cricket'
+                ? `${roster.length} players so far. Most cricket squads have 11 or more.`
+                : `${team.name} is ready. Check the other squads, then schedule matches.`}
+            </strong>
+          </div>
+          <div className="component-row">
+            <Link
+              className="ps-button ps-button--outline ps-button--md"
+              href={`/dashboard/tournaments/${tournamentId}/teams`}
+            >
+              All teams
+            </Link>
+            <Link
+              className="ps-button ps-button--primary ps-button--md"
+              href={`/dashboard/tournaments/${tournamentId}/fixtures`}
+            >
+              Create fixtures
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      <Modal
+        open={Boolean(adding)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAdding(null);
+            setPlayerQuery('');
+          }
+        }}
+        title={`Add players to ${team.name}`}
+        description="Add several players in a row. The window stays open until you close it."
+      >
+        <div className="tw-tabs" role="tablist" aria-label="How to add the player">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adding === 'new'}
+            onClick={() => setAdding('new')}
+          >
+            New player
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={adding === 'existing'}
+            onClick={() => setAdding('existing')}
+          >
+            Existing player <small>{availablePlayers.length}</small>
+          </button>
+        </div>
+        {notice && adding ? (
+          <p className="form-notice form-notice--success" role="status">
+            {notice}
+          </p>
+        ) : null}
+        {adding === 'existing' ? (
+          <div className="ps-form-stack">
+            <Input
+              label="Find a player"
+              type="search"
+              placeholder="Name or player ID, e.g. P-bb471dfb"
+              value={playerQuery}
+              onChange={(event) => setPlayerQuery(event.target.value)}
+              hint={
+                availablePlayers.length
+                  ? `${availablePlayers.length} players in your organization are not in this squad.`
+                  : 'Every player in your organization is already in this squad.'
+              }
+              autoFocus
+            />
+            <Input
+              label="Jersey no. (optional)"
+              type="number"
+              min={0}
+              max={999}
+              value={existingJersey}
+              onChange={(event) => setExistingJersey(event.target.value)}
+              placeholder={String(nextFreeJersey)}
+              error={
+                existingJerseyOwner
+                  ? `Taken by ${existingJerseyOwner.player.displayName}`
+                  : undefined
+              }
+            />
+            {playerQuery.trim().length >= 2 ? (
+              <div className="player-results" aria-live="polite">
+                {searching && !playerResults ? (
+                  <p>Searching…</p>
+                ) : playerResults?.length ? (
+                  <ul>
+                    {playerResults.map((player) => {
+                      const inThisSquad = rosterPlayerIds.has(player.id);
+                      const elsewhere = tournamentRoster.find(
+                        (entry) => entry.player.id === player.id && entry.team.id !== teamId,
+                      );
+                      return (
+                        <li key={player.id}>
+                          <span className="player-results__avatar" aria-hidden="true">
+                            {initials(player.displayName)}
+                          </span>
+                          <div>
+                            <strong>{player.displayName}</strong>
+                            <small>
+                              {playerCode(player.id)}
+                              {player.externalRef ? ` · ${player.externalRef}` : ''}
+                              {player.playingRoles[0]
+                                ? ` · ${roleText(player.playingRoles[0])}`
+                                : ''}
+                            </small>
+                          </div>
+                          {inThisSquad ? (
+                            <em>In this squad</em>
+                          ) : elsewhere ? (
+                            <em title="A player can only be in one team per tournament">
+                              In {elsewhere.team.name}
+                            </em>
+                          ) : (
+                            <button
+                              type="button"
+                              className="tw-btn tw-btn--primary tw-btn--sm"
+                              disabled={busy || Boolean(existingJerseyOwner)}
+                              onClick={() => void quickAdd(player)}
+                            >
+                              <PlusIcon />
+                              Add
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p>
+                    No player found for “{playerQuery.trim()}”.{' '}
+                    <button type="button" className="tw-link" onClick={() => setAdding('new')}>
+                      Create a new player
+                    </button>
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : (
           <form className="ps-form-stack" onSubmit={(event) => void createPlayer(event)}>
             <Input
               name="displayName"
@@ -607,242 +1026,21 @@ export function TeamSquadClient({
               label="Playing role"
               options={[{ value: '', label: 'Choose a role' }, ...roleOptions]}
             />
-            <Button
-              type="submit"
-              loading={busy}
-              disabled={!newName.trim() || nameTaken || Boolean(newJerseyOwner)}
-            >
-              Create and add to squad
-            </Button>
+            <div className="squad-modal-actions">
+              <Button type="button" variant="ghost" onClick={() => setAdding(null)}>
+                Done
+              </Button>
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={!newName.trim() || nameTaken || Boolean(newJerseyOwner)}
+              >
+                Add to squad
+              </Button>
+            </div>
           </form>
-          <details className="existing-player-disclosure" open={Boolean(playerQuery)}>
-            <summary>Add an existing player</summary>
-            <div className="ps-form-stack">
-              <Input
-                label="Find a player"
-                type="search"
-                placeholder="Name or player ID, e.g. P-bb471dfb"
-                value={playerQuery}
-                onChange={(event) => setPlayerQuery(event.target.value)}
-                hint={
-                  availablePlayers.length
-                    ? `${availablePlayers.length} players in your organization are not in this squad.`
-                    : 'Every player in your organization is already in this squad.'
-                }
-              />
-              <Input
-                label="Jersey no. (optional)"
-                type="number"
-                min={0}
-                max={999}
-                value={existingJersey}
-                onChange={(event) => setExistingJersey(event.target.value)}
-                placeholder={String(nextFreeJersey)}
-                error={
-                  existingJerseyOwner
-                    ? `Taken by ${existingJerseyOwner.player.displayName}`
-                    : undefined
-                }
-              />
-              {playerQuery.trim().length >= 2 ? (
-                <div className="player-results" aria-live="polite">
-                  {searching && !playerResults ? (
-                    <p>Searching…</p>
-                  ) : playerResults?.length ? (
-                    <ul>
-                      {playerResults.map((player) => {
-                        const inThisSquad = rosterPlayerIds.has(player.id);
-                        const elsewhere = tournamentRoster.find(
-                          (entry) => entry.player.id === player.id && entry.team.id !== teamId,
-                        );
-                        return (
-                          <li key={player.id}>
-                            <span className="player-results__avatar" aria-hidden="true">
-                              {initials(player.displayName)}
-                            </span>
-                            <div>
-                              <strong>{player.displayName}</strong>
-                              <small>
-                                {playerCode(player.id)}
-                                {player.externalRef ? ` · ${player.externalRef}` : ''}
-                                {player.playingRoles[0]
-                                  ? ` · ${roleText(player.playingRoles[0])}`
-                                  : ''}
-                              </small>
-                            </div>
-                            {inThisSquad ? (
-                              <em>In squad</em>
-                            ) : elsewhere ? (
-                              <em title="A player can only be in one team per tournament">
-                                In {elsewhere.team.name}
-                              </em>
-                            ) : (
-                              <Button
-                                size="sm"
-                                loading={busy}
-                                disabled={Boolean(existingJerseyOwner)}
-                                onClick={() => void quickAdd(player)}
-                              >
-                                + Add
-                              </Button>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p>
-                      No player found for “{playerQuery.trim()}”. Create them with the form above.
-                    </p>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </details>
-        </Card>
-
-        <div className="squad-directory">
-          <div className="setup-directory__heading">
-            <div>
-              <span>
-                {roster.length} squad member{roster.length === 1 ? '' : 's'}
-              </span>
-              <h2>Player squad</h2>
-              <p>Search, sort and edit the players in this team for {tournament.name}.</p>
-            </div>
-          </div>
-          {roster.length ? (
-            <>
-              <div className="squad-toolbar">
-                <Input
-                  label="Search players"
-                  hideLabel
-                  type="search"
-                  placeholder="Search by name or jersey"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-                <Select
-                  label="Sort players"
-                  hideLabel
-                  value={sortBy}
-                  onChange={(event) => setSortBy(event.target.value as 'jersey' | 'name' | 'role')}
-                  options={[
-                    { value: 'jersey', label: 'Sort: Jersey no.' },
-                    { value: 'name', label: 'Sort: Name' },
-                    { value: 'role', label: 'Sort: Role' },
-                  ]}
-                />
-              </div>
-              <div className="squad-filters" role="group" aria-label="Filter by role">
-                {[
-                  { value: 'ALL', label: 'All', count: roster.length },
-                  ...roleOptions.map((option) => ({
-                    value: option.value,
-                    label: option.label,
-                    count: roleCounts.get(option.value) ?? 0,
-                  })),
-                  ...(roleCounts.get('NONE')
-                    ? [{ value: 'NONE', label: 'No role', count: roleCounts.get('NONE') ?? 0 }]
-                    : []),
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={roleFilter === option.value}
-                    disabled={option.value !== 'ALL' && !option.count}
-                    onClick={() => setRoleFilter(option.value)}
-                  >
-                    {option.label}
-                    <small>{option.count}</small>
-                  </button>
-                ))}
-              </div>
-              {shownRoster.length ? (
-                <div className="squad-list">
-                  {shownRoster.map((entry) => {
-                    const roleKey = roleKeyOf(entry);
-                    const jersey = jerseyOf(entry);
-                    return (
-                      <article className="squad-card" key={entry.id}>
-                        <span className="squad-card__number" aria-hidden="true">
-                          {jersey ?? initials(entry.player.displayName)}
-                        </span>
-                        <div className="squad-card__identity">
-                          <strong>
-                            {entry.player.displayName}
-                            {entry.isCaptain ? (
-                              <em className="squad-tag squad-tag--c" title="Captain">
-                                C
-                              </em>
-                            ) : null}
-                            {entry.isViceCaptain ? (
-                              <em className="squad-tag" title="Vice-captain">
-                                VC
-                              </em>
-                            ) : null}
-                            {entry.isWicketkeeper ? (
-                              <em className="squad-tag" title="Wicketkeeper">
-                                WK
-                              </em>
-                            ) : null}
-                          </strong>
-                          <span>
-                            {roleKey ? roleText(roleKey) : 'No role set'}
-                            {jersey !== null ? ` · #${jersey}` : ' · No jersey'}
-                            {entry.player.nationality ? ` · ${entry.player.nationality}` : ''}
-                            {' · '}
-                            <code className="squad-card__id">{playerCode(entry.player.id)}</code>
-                          </span>
-                        </div>
-                        <div className="squad-card__actions">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => openEdit(entry)}
-                            aria-label={`Edit ${entry.player.displayName}`}
-                          >
-                            ✎ Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="squad-card__remove"
-                            disabled={busy}
-                            onClick={() => setRemoving(entry)}
-                            aria-label={`Remove ${entry.player.displayName}`}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="squad-empty-filter">
-                  No players match.{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch('');
-                      setRoleFilter('ALL');
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </p>
-              )}
-            </>
-          ) : (
-            <EmptyState
-              title={`No players in ${team.name}`}
-              description="Use the form to create the first player. The player will be added to this squad automatically."
-            />
-          )}
-        </div>
-      </div>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(editing)}
@@ -934,6 +1132,38 @@ export function TeamSquadClient({
         </form>
       </Modal>
 
+      <Modal
+        open={teamSettingsOpen}
+        onOpenChange={setTeamSettingsOpen}
+        title="Team settings"
+        description="The team identity used across fixtures and public pages."
+      >
+        <form className="ps-form-stack" onSubmit={(event) => void saveTeam(event)}>
+          <div className="compact-field-row">
+            <Input name="name" label="Team name" defaultValue={team.name} required />
+            <Input name="shortName" label="Short name" defaultValue={team.shortName ?? ''} />
+          </div>
+          <div className="compact-field-row">
+            <Input name="managerName" label="Manager name" defaultValue={team.managerName ?? ''} />
+            <Input
+              name="managerEmail"
+              label="Manager email"
+              type="email"
+              defaultValue={team.managerEmail ?? ''}
+            />
+          </div>
+          <Input name="primaryColor" label="Team color" type="color" defaultValue={teamColor} />
+          <div className="squad-modal-actions">
+            <Button type="button" variant="ghost" onClick={() => setTeamSettingsOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={busy}>
+              Save team
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       <AlertDialog
         open={Boolean(removing)}
         onOpenChange={(open) => {
@@ -960,62 +1190,6 @@ export function TeamSquadClient({
       >
         {null}
       </AlertDialog>
-
-      <details className="team-settings-panel">
-        <summary>Team details and manager</summary>
-        <Card
-          title="Team details"
-          description="Update the team identity used across fixtures and public pages."
-        >
-          <form className="team-settings-form" onSubmit={(event) => void saveTeam(event)}>
-            <Input name="name" label="Team name" defaultValue={team.name} required />
-            <Input name="shortName" label="Short name" defaultValue={team.shortName ?? ''} />
-            <Input name="managerName" label="Manager name" defaultValue={team.managerName ?? ''} />
-            <Input
-              name="managerEmail"
-              label="Manager email"
-              type="email"
-              defaultValue={team.managerEmail ?? ''}
-            />
-            <Input
-              name="primaryColor"
-              label="Team color"
-              type="color"
-              defaultValue={team.primaryColor ?? '#0a8484'}
-            />
-            <Button type="submit" loading={busy}>
-              Save team details
-            </Button>
-          </form>
-        </Card>
-      </details>
-
-      {roster.length ? (
-        <div className="setup-next-action">
-          <div>
-            <span>Next step</span>
-            <strong>
-              {roster.length < 11 && tournament.sport.code === 'cricket'
-                ? `${roster.length} players so far. Most cricket squads have 11 or more.`
-                : `${team.name} is ready. Check the other squads, then schedule matches.`}
-            </strong>
-          </div>
-          <div className="component-row">
-            <Link
-              className="ps-button ps-button--outline ps-button--md"
-              href={`/dashboard/tournaments/${tournamentId}/teams`}
-            >
-              All teams
-            </Link>
-            <Link
-              className="ps-button ps-button--primary ps-button--md"
-              href={`/dashboard/tournaments/${tournamentId}/fixtures`}
-            >
-              Create fixtures
-            </Link>
-          </div>
-        </div>
-      ) : null}
     </OrganizerDashboardShell>
   );
 }

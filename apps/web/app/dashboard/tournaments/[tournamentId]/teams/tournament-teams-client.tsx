@@ -1,12 +1,9 @@
 'use client';
 
 import {
-  Badge,
+  AlertDialog,
   Breadcrumb,
   Button,
-  Card,
-  EmptyState,
-  AlertDialog,
   Input,
   Modal,
   OrganizerDashboardShell,
@@ -18,6 +15,15 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { apiRequest } from '../../../../lib/api-client';
 import type { CurrentUser, Tournament } from '../../types';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  TrashIcon,
+  UsersIcon,
+} from './team-icons';
 
 type Team = {
   id: string;
@@ -34,7 +40,12 @@ type Registration = {
   team: Team;
 };
 
-type RosterEntry = { id: string; team: { id: string } };
+type RosterEntry = {
+  id: string;
+  isCaptain?: boolean;
+  team: { id: string };
+  player?: { displayName: string };
+};
 
 function slugify(value: string): string {
   return value
@@ -100,6 +111,8 @@ export function TournamentTeamsClient({
   const [editTeamShort, setEditTeamShort] = useState('');
   const [editTeamColor, setEditTeamColor] = useState('');
   const [removingRegistration, setRemovingRegistration] = useState<Registration | null>(null);
+  const [adding, setAdding] = useState<'new' | 'existing' | null>(null);
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -211,6 +224,7 @@ export function TournamentTeamsClient({
     setNotice('');
     try {
       await registerTeam(teamId);
+      setAdding(null);
       setNotice('Team added to this tournament.');
       await load();
     } catch (caught) {
@@ -311,6 +325,27 @@ export function TournamentTeamsClient({
   const squadTarget = 11;
   const canCreate = Boolean(name.trim() && slug.trim()) && !sameName && !slugClash && !shortClash;
 
+  const totalPlayers = activeRegistrations.reduce(
+    (sum, registration) => sum + (rosterCounts.get(registration.team.id) ?? 0),
+    0,
+  );
+  const readyCount = activeRegistrations.filter(
+    (registration) => (rosterCounts.get(registration.team.id) ?? 0) >= squadTarget,
+  ).length;
+  const captainOf = (teamId: string) =>
+    roster.find((entry) => entry.team.id === teamId && entry.isCaptain)?.player?.displayName;
+  const term = query.trim().toLowerCase();
+  const shownRegistrations = activeRegistrations.filter(
+    ({ team }) => !term || `${team.name} ${team.shortName ?? ''}`.toLowerCase().includes(term),
+  );
+  const openEditTeam = (team: Team) => {
+    const full = teams.find((entry) => entry.id === team.id) ?? team;
+    setEditingTeam(full);
+    setEditTeamName(full.name);
+    setEditTeamShort(full.shortName ?? '');
+    setEditTeamColor(colorOf(full));
+  };
+
   return (
     <OrganizerDashboardShell title="Tournament teams">
       <Breadcrumb
@@ -321,23 +356,27 @@ export function TournamentTeamsClient({
         ]}
       />
 
-      <section className="setup-hero">
-        <div className="setup-hero__copy">
-          <Badge tone="brand">Tournament setup</Badge>
-          <p className="setup-hero__eyebrow">{tournament.sport.name} competition</p>
-          <h1>Add the teams playing in {tournament.name}.</h1>
-          <p>
-            Create a new team here or add one from your organization. Then open the team to build
-            its player squad.
+      <header className="tw-header">
+        <div className="tw-header__main">
+          <p className="tw-eyebrow">
+            {tournament.name} · {tournament.sport.name}
+          </p>
+          <h1>Teams</h1>
+          <p className="tw-header__lead">
+            Add the teams playing in this tournament, then build each squad.
           </p>
         </div>
-        <Link
-          className="ps-button ps-button--outline ps-button--md"
-          href={`/dashboard/tournaments/${tournamentId}`}
-        >
-          Tournament overview
-        </Link>
-      </section>
+        <div className="tw-header__actions">
+          <Link className="tw-btn tw-btn--quiet" href={`/dashboard/tournaments/${tournamentId}`}>
+            <ArrowLeftIcon />
+            Overview
+          </Link>
+          <button type="button" className="tw-btn tw-btn--primary" onClick={() => setAdding('new')}>
+            <PlusIcon />
+            Add team
+          </button>
+        </div>
+      </header>
 
       <ol className="setup-steps" aria-label="Tournament setup progress">
         <li className="is-complete">
@@ -388,12 +427,274 @@ export function TournamentTeamsClient({
         </p>
       ) : null}
 
-      <div className="setup-layout">
-        <Card
-          title="Create a team"
-          description="The team will be added to this tournament automatically."
-          className="setup-form-card"
-        >
+      <dl className="tw-stats">
+        <div>
+          <dt>Teams</dt>
+          <dd>{activeRegistrations.length}</dd>
+        </div>
+        <div>
+          <dt>Players</dt>
+          <dd>{totalPlayers}</dd>
+        </div>
+        <div>
+          <dt>Full squads</dt>
+          <dd>
+            {readyCount}
+            <small> / {activeRegistrations.length}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Need players</dt>
+          <dd className={teamsWithoutPlayers.length ? 'is-warn' : undefined}>
+            {activeRegistrations.length - readyCount}
+          </dd>
+        </div>
+      </dl>
+
+      <section className="tw-panel">
+        <div className="tw-panel__head">
+          <div>
+            <h2>Participating teams</h2>
+            <p>Open a team to add players, set jersey numbers and pick the captain.</p>
+          </div>
+          {activeRegistrations.length > 4 ? (
+            <label className="tw-search">
+              <SearchIcon />
+              <input
+                type="search"
+                placeholder="Search teams"
+                aria-label="Search teams"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+          ) : null}
+        </div>
+
+        {activeRegistrations.length ? (
+          <table className="tw-table">
+            <thead>
+              <tr>
+                <th scope="col">Team</th>
+                <th scope="col">Squad</th>
+                <th scope="col">Captain</th>
+                <th scope="col">Status</th>
+                <th scope="col">
+                  <span className="ps-visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownRegistrations.map((registration) => {
+                const team = registration.team;
+                const playerCount = rosterCounts.get(team.id) ?? 0;
+                const squadHref = `/dashboard/tournaments/${tournamentId}/teams/${team.id}`;
+                const captain = captainOf(team.id);
+                const pending = registration.status !== 'APPROVED';
+                const missing = Math.max(0, squadTarget - playerCount);
+                return (
+                  <tr key={registration.id}>
+                    <td data-label="Team">
+                      <div className="tw-team">
+                        <span
+                          className="tw-team__badge"
+                          style={{ background: colorOf(team) }}
+                          aria-hidden="true"
+                        >
+                          {(team.shortName || team.name).slice(0, 3).toUpperCase()}
+                        </span>
+                        <div>
+                          <Link className="tw-team__name" href={squadHref}>
+                            {team.name}
+                          </Link>
+                          <small>{team.shortName || team.slug}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="Squad">
+                      <div className="tw-progress">
+                        <span>
+                          <b>{playerCount}</b> / {squadTarget}
+                        </span>
+                        <div
+                          className="tw-progress__bar"
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={squadTarget}
+                          aria-valuenow={Math.min(playerCount, squadTarget)}
+                          aria-label={`${team.name} squad size`}
+                        >
+                          <i
+                            style={{
+                              width: `${Math.min(100, (playerCount / squadTarget) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="Captain">
+                      {captain ?? <span className="tw-muted">Not set</span>}
+                    </td>
+                    <td data-label="Status">
+                      {pending ? (
+                        <span className="tw-status tw-status--info">Pending approval</span>
+                      ) : missing ? (
+                        <span className="tw-status tw-status--warn">
+                          {playerCount ? `${missing} more needed` : 'No players'}
+                        </span>
+                      ) : (
+                        <span className="tw-status tw-status--ok">Squad ready</span>
+                      )}
+                    </td>
+                    <td className="tw-table__actions">
+                      {pending ? (
+                        <button
+                          type="button"
+                          className="tw-btn tw-btn--secondary tw-btn--sm"
+                          disabled={busy}
+                          onClick={() => void updateStatus(registration.id, 'APPROVED')}
+                        >
+                          Approve
+                        </button>
+                      ) : null}
+                      <Link className="tw-btn tw-btn--secondary tw-btn--sm" href={squadHref}>
+                        {playerCount ? 'Manage squad' : 'Add players'}
+                        <ArrowRightIcon />
+                      </Link>
+                      <button
+                        type="button"
+                        className="tw-icon-btn"
+                        disabled={busy}
+                        onClick={() => openEditTeam(team)}
+                        aria-label={`Edit ${team.name}`}
+                        title="Edit team"
+                      >
+                        <PencilIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="tw-icon-btn tw-icon-btn--danger"
+                        disabled={busy}
+                        onClick={() => setRemovingRegistration(registration)}
+                        aria-label={`Remove ${team.name} from the tournament`}
+                        title="Remove from tournament"
+                      >
+                        <TrashIcon />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!shownRegistrations.length ? (
+                <tr>
+                  <td colSpan={5} className="tw-table__empty">
+                    No team matches “{query.trim()}”.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        ) : (
+          <div className="tw-empty">
+            <span className="tw-empty__icon">
+              <UsersIcon size={22} />
+            </span>
+            <strong>No teams yet</strong>
+            <p>Add at least two teams to start scheduling matches.</p>
+            <button
+              type="button"
+              className="tw-btn tw-btn--primary"
+              onClick={() => setAdding('new')}
+            >
+              <PlusIcon />
+              Add the first team
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div className="setup-next-action">
+        <div>
+          <span>Next step</span>
+          <strong>
+            {activeRegistrations.length < 2
+              ? `Add ${2 - activeRegistrations.length} more team${activeRegistrations.length === 1 ? '' : 's'} to start scheduling matches.`
+              : teamsWithoutPlayers.length
+                ? `${teamsWithoutPlayers.map((registration) => registration.team.name).join(', ')} ${teamsWithoutPlayers.length === 1 ? 'has' : 'have'} no players yet.`
+                : readyCount < activeRegistrations.length
+                  ? 'Every team has players. Fill the squads to 11, or schedule the matches now.'
+                  : 'Every squad is full. Schedule the matches next.'}
+          </strong>
+        </div>
+        {activeRegistrations.length >= 2 ? (
+          <Link
+            className="ps-button ps-button--primary ps-button--md"
+            href={
+              teamsWithoutPlayers[0]
+                ? `/dashboard/tournaments/${tournamentId}/teams/${teamsWithoutPlayers[0].team.id}`
+                : `/dashboard/tournaments/${tournamentId}/fixtures`
+            }
+          >
+            {teamsWithoutPlayers[0]
+              ? `Add players to ${teamsWithoutPlayers[0].team.name}`
+              : 'Create fixtures'}
+          </Link>
+        ) : null}
+      </div>
+
+      <Modal
+        open={Boolean(adding)}
+        onOpenChange={(open) => {
+          if (!open) setAdding(null);
+        }}
+        title="Add a team"
+        description={`The team joins ${tournament.name} straight away.`}
+      >
+        {availableTeams.length ? (
+          <div className="tw-tabs" role="tablist" aria-label="How to add the team">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adding === 'new'}
+              onClick={() => setAdding('new')}
+            >
+              New team
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adding === 'existing'}
+              onClick={() => setAdding('existing')}
+            >
+              From your teams <small>{availableTeams.length}</small>
+            </button>
+          </div>
+        ) : null}
+        {adding === 'existing' && availableTeams.length ? (
+          <form className="ps-form-stack" onSubmit={(event) => void addExisting(event)}>
+            <Select
+              name="teamId"
+              label="Team"
+              required
+              options={[
+                { value: '', label: 'Choose a team' },
+                ...availableTeams.map(({ id, name: teamName }) => ({
+                  value: id,
+                  label: teamName,
+                })),
+              ]}
+              hint="Teams saved in your organization that are not in this tournament."
+            />
+            <div className="squad-modal-actions">
+              <Button type="button" variant="ghost" onClick={() => setAdding(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={busy}>
+                Add to tournament
+              </Button>
+            </div>
+          </form>
+        ) : (
           <form className="ps-form-stack" onSubmit={(event) => void createTeam(event)}>
             <Input
               name="name"
@@ -410,7 +711,7 @@ export function TournamentTeamsClient({
                 sameName
                   ? sameNameInTournament
                     ? 'This team is already in the tournament.'
-                    : 'A team with this name already exists. Add it from "Add an existing team" instead.'
+                    : 'A team with this name already exists. Add it from "From your teams" instead.'
                   : undefined
               }
               required
@@ -472,172 +773,18 @@ export function TournamentTeamsClient({
                 required
               />
             </details>
-            <Button type="submit" loading={busy} disabled={!canCreate}>
-              Create team and add players
-            </Button>
+            <div className="squad-modal-actions">
+              <Button type="button" variant="ghost" onClick={() => setAdding(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={busy} disabled={!canCreate}>
+                Create and add players
+              </Button>
+            </div>
           </form>
-        </Card>
+        )}
+      </Modal>
 
-        <div className="setup-directory">
-          <div className="setup-directory__heading">
-            <div>
-              <span>{activeRegistrations.length} participating</span>
-              <h2>Tournament teams</h2>
-              <p>Select a team to manage its players, jersey numbers and squad roles.</p>
-            </div>
-          </div>
-
-          {activeRegistrations.length ? (
-            <div className="team-management-grid">
-              {activeRegistrations.map((registration) => {
-                const team = registration.team;
-                const playerCount = rosterCounts.get(team.id) ?? 0;
-                return (
-                  <article className="team-management-card" key={registration.id}>
-                    <div className="team-management-card__identity">
-                      <span style={{ background: colorOf(team) }} aria-hidden="true">
-                        {(team.shortName || team.name).slice(0, 3).toUpperCase()}
-                      </span>
-                      <div>
-                        <h3>{team.name}</h3>
-                        <p>
-                          {team.shortName || team.slug}
-                          {registration.status !== 'APPROVED' ? (
-                            <Badge tone="warning">{registration.status.toLowerCase()}</Badge>
-                          ) : null}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="team-card-squad">
-                      <div>
-                        <strong>{playerCount}</strong>
-                        <span>
-                          {playerCount === 1 ? 'player' : 'players'}
-                          {squadTarget ? ` of ${squadTarget}` : ''}
-                        </span>
-                      </div>
-                      {squadTarget ? (
-                        <div
-                          className="team-card-squad__bar"
-                          role="progressbar"
-                          aria-valuemin={0}
-                          aria-valuemax={squadTarget}
-                          aria-valuenow={Math.min(playerCount, squadTarget)}
-                          aria-label={`${team.name} squad size`}
-                        >
-                          <span
-                            style={{
-                              width: `${Math.min(100, (playerCount / squadTarget) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="team-management-card__actions">
-                      <Link
-                        className="ps-button ps-button--primary ps-button--sm"
-                        href={`/dashboard/tournaments/${tournamentId}/teams/${team.id}`}
-                      >
-                        {playerCount ? 'Manage squad' : '+ Add players'}
-                      </Link>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          const full = teams.find((entry) => entry.id === team.id) ?? team;
-                          setEditingTeam(full);
-                          setEditTeamName(full.name);
-                          setEditTeamShort(full.shortName ?? '');
-                          setEditTeamColor(colorOf(full));
-                        }}
-                      >
-                        ✎ Edit
-                      </Button>
-                      {registration.status !== 'APPROVED' ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => void updateStatus(registration.id, 'APPROVED')}
-                        >
-                          Approve
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="team-card-remove"
-                        disabled={busy}
-                        onClick={() => setRemovingRegistration(registration)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <EmptyState
-              title="No teams in this tournament"
-              description="Create the first team using the form. It will appear here immediately."
-            />
-          )}
-
-          {availableTeams.length ? (
-            <Card
-              title="Add an existing team"
-              description="Reuse a team already saved in your organization."
-              className="existing-team-card"
-            >
-              <form className="existing-team-form" onSubmit={(event) => void addExisting(event)}>
-                <Select
-                  name="teamId"
-                  label="Existing team"
-                  options={[
-                    { value: '', label: 'Choose a team' },
-                    ...availableTeams.map(({ id, name: teamName }) => ({
-                      value: id,
-                      label: teamName,
-                    })),
-                  ]}
-                />
-                <Button type="submit" variant="outline" loading={busy}>
-                  Add to tournament
-                </Button>
-              </form>
-            </Card>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="setup-next-action">
-        <div>
-          <span>Next step</span>
-          <strong>
-            {activeRegistrations.length < 2
-              ? `Add ${2 - activeRegistrations.length} more team${activeRegistrations.length === 1 ? '' : 's'} to start scheduling matches.`
-              : teamsWithoutPlayers.length
-                ? `${teamsWithoutPlayers.map((registration) => registration.team.name).join(', ')} ${teamsWithoutPlayers.length === 1 ? 'has' : 'have'} no players yet.`
-                : 'Every team has a squad. Schedule the matches next.'}
-          </strong>
-        </div>
-        {activeRegistrations.length >= 2 ? (
-          <Link
-            className="ps-button ps-button--primary ps-button--md"
-            href={
-              teamsWithoutPlayers[0]
-                ? `/dashboard/tournaments/${tournamentId}/teams/${teamsWithoutPlayers[0].team.id}`
-                : `/dashboard/tournaments/${tournamentId}/fixtures`
-            }
-          >
-            {teamsWithoutPlayers[0]
-              ? `Add players to ${teamsWithoutPlayers[0].team.name}`
-              : 'Create fixtures'}
-          </Link>
-        ) : null}
-      </div>
       <Modal
         open={Boolean(editingTeam)}
         onOpenChange={(open) => {
