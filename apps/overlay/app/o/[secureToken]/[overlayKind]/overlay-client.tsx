@@ -141,8 +141,9 @@ function Scorebar({ snapshot }: { snapshot: OverlaySnapshot }) {
       </section>
     );
   }
-  const batting = snapshot.teams[0];
-  const opponent = snapshot.teams[1];
+  const battingTeamSide = snapshot.score.battingSide === 'B' ? 'AWAY' : 'HOME';
+  const batting = snapshot.teams.find((team) => team.side === battingTeamSide) ?? snapshot.teams[0];
+  const opponent = snapshot.teams.find((team) => team !== batting);
   return (
     <section className="graphic scorebar" aria-label="Live score">
       <div className="graphic-accent" />

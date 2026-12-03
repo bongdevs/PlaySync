@@ -102,6 +102,7 @@ export function TournamentResourcesClient({
 
   async function createVenue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     if (!user?.activeOrganizationId) return;
     const form = new FormData(event.currentTarget);
     await action(
@@ -122,11 +123,12 @@ export function TournamentResourcesClient({
     setVenueName('');
     setVenueSlug('');
     setVenueSlugEdited(false);
-    event.currentTarget.reset();
+    formElement.reset();
   }
 
   async function createOfficial(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     if (!user?.activeOrganizationId) return;
     const form = new FormData(event.currentTarget);
     await action(
@@ -142,7 +144,7 @@ export function TournamentResourcesClient({
         }),
       'Official created and ready for assignment.',
     );
-    event.currentTarget.reset();
+    formElement.reset();
   }
 
   async function renameVenue(venue: Venue) {

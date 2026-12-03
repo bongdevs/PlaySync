@@ -651,6 +651,11 @@ export function FixtureManagerClient({
                           : {}),
                       }),
                     });
+                  } else if (data.get('visibility') !== editingMatch.visibility) {
+                    await apiRequest(apiUrl, `${matchBase}/${editingMatch.id}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ visibility: data.get('visibility') }),
+                    });
                   }
                   await apiRequest(apiUrl, `${matchBase}/${editingMatch.id}/assignment`, {
                     method: 'PATCH',
@@ -666,8 +671,8 @@ export function FixtureManagerClient({
             >
               {['LIVE', 'PAUSED', 'COMPLETED', 'FINAL'].includes(editingMatch.status) ? (
                 <p className="fixture-edit-note fixture-edit-note--locked">
-                  Scoring has started, so schedule and lifecycle fields are locked. The official can
-                  still be changed.
+                  Scoring has started, so schedule and lifecycle fields are locked. Visibility and
+                  the official can still be changed.
                 </p>
               ) : null}
               <div className="fixture-edit-section">
@@ -761,7 +766,6 @@ export function FixtureManagerClient({
                 <Select
                   name="visibility"
                   label="Visibility"
-                  disabled={['LIVE', 'PAUSED', 'COMPLETED', 'FINAL'].includes(editingMatch.status)}
                   defaultValue={editingMatch.visibility}
                   options={['PRIVATE', 'UNLISTED', 'PUBLIC'].map((value) => ({
                     value,

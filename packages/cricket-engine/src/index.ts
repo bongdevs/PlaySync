@@ -82,6 +82,8 @@ export type InningsState = {
   partnerships: Partnership[];
   currentPartnership?: Partnership;
   lastOver: string[];
+  /** Set when an over ends, so `lastOver` shows it until the first ball of the next over. */
+  overComplete?: boolean;
   fallOfWickets: Array<{ wicket: number; score: number; batter: string; ball: number }>;
   ended: boolean;
 };
@@ -241,6 +243,10 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
         throw new Error('Extras must be non-negative integers.');
       ensureBatter(i, i.striker);
       ensureBowler(i, i.bowler);
+      if (i.overComplete) {
+        i.lastOver = [];
+        i.overComplete = false;
+      }
       const bowler = i.bowlers[i.bowler];
       const batter = i.batters[i.striker];
       const legal = wides === 0 && !noBall;
@@ -264,11 +270,11 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
         bowler.legalBalls++;
         batter.balls++;
         i.lastOver.push(`${runs}${p.wicket ? 'W' : ''}`);
-        if (i.currentPartnership) {
-          i.currentPartnership.runs += total;
-          i.currentPartnership.balls++;
-        }
       } else i.lastOver.push(noBall ? `${runs}NB` : `${wides}WD`);
+      if (i.currentPartnership) {
+        i.currentPartnership.runs += total;
+        if (legal) i.currentPartnership.balls++;
+      }
       if (p.wicket) {
         const kind = text(p.wicket, 'wicket') as WicketKind;
         batter.out = true;
@@ -291,11 +297,7 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       if (legal && i.legalBalls % next.settings.ballsPerOver === 0) {
         if (bowler.currentOverRuns === 0) bowler.maidens++;
         bowler.currentOverRuns = 0;
-        if (i.currentPartnership) i.partnerships.push(i.currentPartnership);
-        i.currentPartnership =
-          i.striker && i.nonStriker
-            ? { runs: 0, balls: 0, batters: [i.striker, i.nonStriker] }
-            : undefined;
+        i.overComplete = true;
         rotate(i);
       }
       if (
@@ -317,6 +319,10 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       const batter = text(p.batter, 'batter');
       ensureBatter(i, batter);
       i.batters[batter].out = false;
+      if (i.currentPartnership && (i.striker === batter || i.nonStriker === batter)) {
+        i.partnerships.push(i.currentPartnership);
+        i.currentPartnership = undefined;
+      }
       if (i.striker === batter) i.striker = undefined;
       if (i.nonStriker === batter) i.nonStriker = undefined;
       break;
@@ -327,6 +333,8 @@ export function reduce(state: CricketState, event: CricketEvent): CricketState {
       if (!i.striker) i.striker = batter;
       else if (!i.nonStriker) i.nonStriker = batter;
       ensureBatter(i, batter);
+      if (i.striker && i.nonStriker && !i.currentPartnership)
+        i.currentPartnership = { runs: 0, balls: 0, batters: [i.striker, i.nonStriker] };
       break;
     }
     case 'END_INNINGS':

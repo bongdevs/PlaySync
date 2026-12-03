@@ -61,6 +61,9 @@ type Snapshot = {
       target?: number;
       requiredRunRate?: number;
       lastOver?: string[];
+      extras?: { wides: number; noBalls: number; byes: number; legByes: number; penalty: number };
+      partnership?: { runs: number; balls: number };
+      fallOfWickets?: Array<{ wicket: number; score: number; batter: string; ball: number }>;
       striker?: string;
       nonStriker?: string;
       currentBowler?: string;
@@ -227,17 +230,50 @@ export function PublicLiveClient({
   const state = data.snapshot?.state;
   if (state?.sport === 'football' || data.match.sport?.code === 'football')
     return <FootballLive data={data} connected={connected} />;
-  const cricketScore = typeof state?.score === 'number' ? state.score : undefined;
+  return <CricketLive data={data} connected={connected} />;
+}
+
+function CricketLive({ data, connected }: { data: Snapshot; connected: boolean }) {
+  const state = data.snapshot?.state;
+  const name = (playerId: string | undefined) =>
+    playerId
+      ? (data.roster?.find((entry) => entry.player.id === playerId)?.player.displayName ??
+        'Unknown player')
+      : '—';
+  const teamFor = (batting: 'A' | 'B' | undefined) =>
+    data.match.participants?.find((entry) => entry.side === (batting === 'B' ? 'AWAY' : 'HOME'))
+      ?.team;
+  const teamName = (batting: 'A' | 'B' | undefined) => {
+    const team = teamFor(batting);
+    return team?.shortName || team?.name || (batting === 'B' ? 'Away' : 'Home');
+  };
+  const score = typeof state?.score === 'number' ? state.score : 0;
+  const batters = Object.entries(state?.batters ?? {});
+  const bowlers = Object.entries(state?.bowlers ?? {});
+  const overs = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
+  const result = state?.result;
+  const resultText = result
+    ? result.tie
+      ? 'Match tied'
+      : result.noResult
+        ? 'No result'
+        : result.winner
+          ? `${teamFor(result.winner === 'B' || result.winner === 'AWAY' ? 'B' : 'A')?.name ?? 'Winner'} won${result.margin ? ` by ${result.margin}` : ''}`
+          : undefined
+    : undefined;
+  const previousInnings = (state?.innings ?? []).slice(0, -1);
   return (
     <PublicTournamentShell tournament={data.match.tournament.name} status={data.match.status}>
       <div className="tournament-content">
         <Card
-          title={`${data.match.code} live score`}
-          description="Public server-confirmed match updates"
+          title={`${data.match.code} · ${teamName('A')} vs ${teamName('B')}`}
+          description={
+            state?.battingSide ? `${teamName(state.battingSide)} batting` : 'Waiting for the toss'
+          }
         >
           <div className="live-score-grid">
             <strong>
-              {cricketScore ?? '—'}/{state?.wickets ?? 0}
+              {score}/{state?.wickets ?? 0}
             </strong>
             <span>
               {state?.overs ?? '0.0'} overs · CRR {state?.runRate?.toFixed(2) ?? '0.00'}
@@ -246,26 +282,136 @@ export function PublicLiveClient({
               {connected ? 'Realtime connected' : 'Snapshot fallback'}
             </Badge>
           </div>
+          {state?.target ? (
+            <p>
+              Target {state.target}
+              {state.requiredRunRate !== undefined
+                ? ` · needs ${Math.max(0, state.target - score)} · required rate ${state.requiredRunRate.toFixed(2)}`
+                : ''}
+            </p>
+          ) : null}
+          {previousInnings.map((innings, index) => (
+            <p key={index}>
+              {teamName(innings.batting)}: {innings.score}/{innings.wickets} ({innings.overs} ov)
+            </p>
+          ))}
+          {resultText ? <p className="live-result">{resultText}</p> : null}
+          <p>Last over: {state?.lastOver?.join(' · ') || '—'}</p>
         </Card>
-        <p>
-          {state?.target
-            ? `Target ${state.target} · Required rate ${state.requiredRunRate?.toFixed(2) ?? '—'}`
-            : 'Waiting for score'}
-        </p>
-        <p>
-          Batters: {state?.striker || '—'} · {state?.nonStriker || '—'} · Bowler:{' '}
-          {state?.currentBowler || '—'}
-        </p>
-        <p>Last over: {state?.lastOver?.join(' · ') || '—'}</p>
+        <div className="public-grid public-grid--two">
+          <Card title="Batting">
+            {batters.length ? (
+              <table className="live-scorecard">
+                <thead>
+                  <tr>
+                    <th scope="col">Batter</th>
+                    <th scope="col">R</th>
+                    <th scope="col">B</th>
+                    <th scope="col">4s</th>
+                    <th scope="col">6s</th>
+                    <th scope="col">SR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batters.map(([playerId, line]) => (
+                    <tr key={playerId}>
+                      <th scope="row">
+                        {name(playerId)}
+                        {playerId === state?.striker ? ' *' : ''}
+                        {line.out ? ' (out)' : ''}
+                      </th>
+                      <td>{line.runs}</td>
+                      <td>{line.balls}</td>
+                      <td>{line.fours}</td>
+                      <td>{line.sixes}</td>
+                      <td>{line.balls ? ((line.runs * 100) / line.balls).toFixed(1) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p>Batters appear once the innings starts.</p>
+            )}
+            {state?.partnership ? (
+              <p>
+                Partnership: {state.partnership.runs} off {state.partnership.balls} balls
+              </p>
+            ) : null}
+            {state?.extras ? (
+              <p>
+                Extras: {Object.values(state.extras).reduce((total, value) => total + value, 0)} (wd{' '}
+                {state.extras.wides}, nb {state.extras.noBalls}, b {state.extras.byes}, lb{' '}
+                {state.extras.legByes})
+              </p>
+            ) : null}
+            {state?.fallOfWickets?.length ? (
+              <p>
+                Fall of wickets:{' '}
+                {state.fallOfWickets
+                  .map(
+                    (entry) =>
+                      `${entry.score}-${entry.wicket} (${name(entry.batter)}, ${overs(entry.ball)})`,
+                  )
+                  .join(', ')}
+              </p>
+            ) : null}
+          </Card>
+          <Card title="Bowling">
+            {bowlers.length ? (
+              <table className="live-scorecard">
+                <thead>
+                  <tr>
+                    <th scope="col">Bowler</th>
+                    <th scope="col">O</th>
+                    <th scope="col">M</th>
+                    <th scope="col">R</th>
+                    <th scope="col">W</th>
+                    <th scope="col">Econ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bowlers.map(([playerId, line]) => (
+                    <tr key={playerId}>
+                      <th scope="row">
+                        {name(playerId)}
+                        {playerId === state?.currentBowler ? ' *' : ''}
+                      </th>
+                      <td>{overs(line.legalBalls)}</td>
+                      <td>{line.maidens}</td>
+                      <td>{line.runs}</td>
+                      <td>{line.wickets}</td>
+                      <td>
+                        {line.legalBalls ? ((line.runs * 6) / line.legalBalls).toFixed(2) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p>Bowlers appear once the innings starts.</p>
+            )}
+          </Card>
+        </div>
         <Card title="Ball-by-ball commentary">
-          <p>Commentary will appear as scoring events are accepted.</p>
-        </Card>
-        <Card title="Match details">
-          <p>Snapshot sequence: {data.snapshot?.sequence ?? 0}</p>
-          <p>
-            Batting and bowling scorecards, partnership, fall of wickets, fixtures, and points
-            tables use the same public projection boundary.
-          </p>
+          {data.commentary?.length ? (
+            <ol className="live-commentary">
+              {data.commentary.map((entry) => (
+                <li key={entry.sequence}>
+                  <strong>{entry.over}</strong> {name(entry.bowler)} to {name(entry.batter)}:{' '}
+                  {[
+                    entry.wicket
+                      ? `OUT (${entry.wicket.replaceAll('_', ' ').toLowerCase()})`
+                      : undefined,
+                    entry.label || undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Commentary will appear as scoring events are accepted.</p>
+          )}
         </Card>
       </div>
     </PublicTournamentShell>

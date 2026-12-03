@@ -31,6 +31,8 @@ export class RealtimeGateway {
   private readonly logger = new Logger(RealtimeGateway.name);
   @WebSocketServer() server!: Server;
   private timer?: NodeJS.Timeout;
+  private dispatching = false;
+  private lastDispatchFailureLoggedAt = 0;
   constructor(
     private readonly database: DatabaseService,
     private readonly overlays: OverlayService,
@@ -41,7 +43,7 @@ export class RealtimeGateway {
   ) {}
 
   afterInit() {
-    this.timer = setInterval(() => void this.dispatchOutbox(), 500);
+    this.timer = setInterval(() => void this.runOutboxDispatch(), 500);
   }
   handleConnection(client: Socket) {
     client.emit('realtime.ready', { heartbeatMs: 15_000 });
@@ -185,6 +187,32 @@ export class RealtimeGateway {
       ?.slice(1)
       .join('=');
   }
+  /**
+   * One dispatch at a time: a slow database must not start overlapping runs that publish the
+   * same events twice. Failures (for example while PostgreSQL restarts) are logged at most
+   * once a minute and retried on the next tick.
+   */
+  async runOutboxDispatch(): Promise<void> {
+    if (this.dispatching) return;
+    this.dispatching = true;
+    try {
+      await this.dispatchOutbox();
+    } catch (error) {
+      const now = Date.now();
+      if (now - this.lastDispatchFailureLoggedAt >= 60_000) {
+        this.lastDispatchFailureLoggedAt = now;
+        this.logger.warn(
+          JSON.stringify({
+            event: 'outbox.dispatch_failed',
+            message: error instanceof Error ? error.message.slice(0, 300) : 'Unknown error',
+          }),
+        );
+      }
+    } finally {
+      this.dispatching = false;
+    }
+  }
+
   private async dispatchOutbox() {
     const events = await this.database.outboxEvent.findMany({
       where: { status: 'PENDING', availableAt: { lte: new Date() } },

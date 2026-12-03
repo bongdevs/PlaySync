@@ -33,6 +33,7 @@ export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
   retry = true,
+  csrfRetried = false,
 ): Promise<T> {
   const method = init.method?.toUpperCase() ?? 'GET';
   const headers = new Headers(init.headers);
@@ -73,7 +74,12 @@ export async function apiRequest<T>(
       await refreshSession(apiUrl);
       return apiRequest<T>(apiUrl, path, init, false);
     }
-    if (response.status === 403 && body.code === 'CSRF_TOKEN_INVALID') csrfToken = undefined;
+    if (response.status === 403 && body.code === 'CSRF_TOKEN_INVALID') {
+      // Another PlaySync tab (the dashboard, a second scorer) fetched a new token and replaced
+      // the shared cookie. Fetch a fresh token and send the request once more.
+      csrfToken = undefined;
+      if (!csrfRetried) return apiRequest<T>(apiUrl, path, init, retry, true);
+    }
     throw new ApiRequestError(body.message || 'Request failed.', response.status, body.code);
   }
   return body;

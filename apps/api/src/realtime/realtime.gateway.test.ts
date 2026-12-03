@@ -86,3 +86,38 @@ describe('realtime match subscription authorization', () => {
     expect(socket.join).toHaveBeenCalledWith('match:match-1');
   });
 });
+
+describe('realtime outbox dispatch', () => {
+  function outboxGateway(findMany: ReturnType<typeof vi.fn>) {
+    const database = { outboxEvent: { findMany, update: vi.fn() }, overlayAccess: { findMany } };
+    return new RealtimeGateway(
+      database as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  }
+
+  it('survives a database outage instead of leaving the rejection unhandled', async () => {
+    const realtime = outboxGateway(vi.fn().mockRejectedValue(new Error('database starting up')));
+    await expect(realtime.runOutboxDispatch()).resolves.toBeUndefined();
+  });
+
+  it('never runs two dispatches at once', async () => {
+    let release: (events: unknown[]) => void = () => undefined;
+    const findMany = vi.fn().mockReturnValueOnce(
+      new Promise<unknown[]>((resolve) => {
+        release = resolve;
+      }),
+    );
+    const realtime = outboxGateway(findMany);
+
+    const first = realtime.runOutboxDispatch();
+    await realtime.runOutboxDispatch();
+    expect(findMany).toHaveBeenCalledTimes(1);
+    release([]);
+    await first;
+  });
+});

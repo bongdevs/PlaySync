@@ -3,6 +3,48 @@ import { describe, expect, it, vi } from 'vitest';
 import { FixtureService } from './fixture.service.js';
 
 describe('FixtureService', () => {
+  function liveMatchService() {
+    const liveMatch = { id: 'live-match', status: 'LIVE', participants: [] };
+    const transaction = { match: { update: vi.fn().mockResolvedValue(liveMatch) } };
+    const database = {
+      match: { findFirst: vi.fn().mockResolvedValue(liveMatch) },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+      $transaction: vi.fn(async (callback: (client: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+      ),
+    };
+    const organizations = { assertPermissions: vi.fn().mockResolvedValue({}) };
+    return {
+      service: new FixtureService(database as never, organizations as never),
+      transaction,
+    };
+  }
+
+  it('lets the organizer publish a match after scoring has started', async () => {
+    const { service, transaction } = liveMatchService();
+
+    await service.update('user', 'organization', 'tournament', 'live-match', {
+      visibility: 'PUBLIC',
+    });
+
+    expect(transaction.match.update).toHaveBeenCalledWith({
+      where: { id: 'live-match' },
+      data: expect.objectContaining({ visibility: 'PUBLIC' }),
+    });
+  });
+
+  it('keeps the schedule of a started match locked', async () => {
+    const { service, transaction } = liveMatchService();
+
+    await expect(
+      service.update('user', 'organization', 'tournament', 'live-match', {
+        visibility: 'PUBLIC',
+        scheduledAt: new Date('2026-12-10T04:00:00Z'),
+      }),
+    ).rejects.toMatchObject({ response: { code: 'MATCH_LOCKED' } });
+    expect(transaction.match.update).not.toHaveBeenCalled();
+  });
+
   it('soft-deletes a completed match and its active fixture relations', async () => {
     const completedMatch = {
       id: 'match-id',

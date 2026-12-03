@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertDialog, Badge, Button, Card, ScorerShell } from '@playsync/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { rebuild, project } from '@playsync/cricket-engine';
 import { apiRequest } from './api-client';
 import { FootballScorer } from './football-scorer';
@@ -23,6 +23,11 @@ type RosterEntry = {
 };
 type PageResult<T> = { items: T[] };
 type View = {
+  status?: string;
+  inningsNumber?: number;
+  inningsEnded?: boolean;
+  legalBalls?: number;
+  batters?: Record<string, { out: boolean }>;
   score: number;
   wickets: number;
   overs: string;
@@ -58,7 +63,9 @@ function CricketScorerClient({
   const [status, setStatus] = useState('Select a match to begin.');
   const [busy, setBusy] = useState(false);
   const [baselineReady, setBaselineReady] = useState(false);
-  const [dialog, setDialog] = useState<'wicket' | 'extra' | null>(null);
+  const [dialog, setDialog] = useState<'wicket' | 'extra' | 'endInnings' | null>(null);
+  const [nextBatter, setNextBatter] = useState('');
+  const [nextBowler, setNextBowler] = useState('');
   const [match, setMatch] = useState<MatchRecord | null>(null);
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [battingSide, setBattingSide] = useState<'HOME' | 'AWAY'>('HOME');
@@ -178,21 +185,6 @@ function CricketScorerClient({
       /* incomplete pre-match stream */
     }
   }, [displayEvents]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const scoringReady =
-        baselineReady &&
-        displayEvents.some((entry) => entry.eventType === 'SELECT_OPENING_BATTERS') &&
-        displayEvents.some((entry) => entry.eventType === 'SELECT_BOWLER');
-      if (busy || offline.syncing || !offline.leaseOwned || !scoringReady) return;
-      const key = event.key;
-      if (/^[0-6]$/.test(key)) void submit({ runs: Number(key) });
-      else if (key.toLowerCase() === 'w') setDialog('wicket');
-      else if (key.toLowerCase() === 'u') void undo();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [baselineReady, busy, displayEvents, offline.leaseOwned, offline.syncing]);
   async function submit(payload: Record<string, unknown>, eventType = 'RECORD_DELIVERY') {
     if (busy || offline.syncing || !matchId) return;
     await offline.queue({ eventType, payload });
@@ -209,11 +201,21 @@ function CricketScorerClient({
   const activeInnings = [...displayEvents]
     .reverse()
     .find((event) => event.eventType === 'START_INNINGS');
-  const effectiveBattingSide = activeInnings
-    ? activeInnings.payload.batting === 'B'
-      ? 'AWAY'
-      : 'HOME'
-    : battingSide;
+  const firstInnings = displayEvents.find((event) => event.eventType === 'START_INNINGS');
+  // Setup steps belong to the innings in progress, so a second innings asks for them again.
+  const inningsEvents = activeInnings
+    ? displayEvents.filter((event) => event.sequence > activeInnings.sequence)
+    : [];
+  const firstInningsOver = Boolean(view.inningsEnded) && view.inningsNumber === 1;
+  const secondInningsSide: 'HOME' | 'AWAY' =
+    firstInnings?.payload.batting === 'B' ? 'HOME' : 'AWAY';
+  const effectiveBattingSide = firstInningsOver
+    ? secondInningsSide
+    : activeInnings
+      ? activeInnings.payload.batting === 'B'
+        ? 'AWAY'
+        : 'HOME'
+      : battingSide;
   const battingTeamId = match?.participants.find(
     (entry) => entry.side === effectiveBattingSide,
   )?.teamId;
@@ -225,9 +227,83 @@ function CricketScorerClient({
     displayEvents.some((event) => event.eventType === eventType);
   const matchStarted = hasEvent('START_MATCH');
   const inningsStarted = hasEvent('START_INNINGS');
-  const battersSelected = hasEvent('SELECT_OPENING_BATTERS');
-  const bowlerSelected = hasEvent('SELECT_BOWLER');
-  const deliveryReady = baselineReady && battersSelected && bowlerSelected && offline.leaseOwned;
+  const battersSelected = inningsEvents.some(
+    (event) => event.eventType === 'SELECT_OPENING_BATTERS',
+  );
+  const bowlerSelected = inningsEvents.some((event) => event.eventType === 'SELECT_BOWLER');
+  const matchFinished = view.status === 'COMPLETED' || view.status === 'ABANDONED';
+  const inningsLive = inningsStarted && !view.inningsEnded && !matchFinished;
+  const canStartInnings = matchStarted && !matchFinished && (!inningsStarted || firstInningsOver);
+  const canCompleteMatch =
+    view.status === 'LIVE' && view.inningsNumber === 2 && Boolean(view.inningsEnded);
+  const needsBatter = inningsLive && battersSelected && (!view.striker || !view.nonStriker);
+  const lastBowlingEvent = [...inningsEvents]
+    .reverse()
+    .find((event) =>
+      ['RECORD_DELIVERY', 'SELECT_BOWLER', 'CHANGE_BOWLER'].includes(event.eventType),
+    );
+  const legalBalls = view.legalBalls ?? 0;
+  const needsBowler =
+    inningsLive &&
+    bowlerSelected &&
+    legalBalls > 0 &&
+    legalBalls % 6 === 0 &&
+    lastBowlingEvent?.eventType === 'RECORD_DELIVERY';
+  const deliveryReady =
+    baselineReady &&
+    inningsLive &&
+    battersSelected &&
+    bowlerSelected &&
+    !needsBatter &&
+    !needsBowler &&
+    offline.leaseOwned;
+  const incomingBatters = battingPlayers.filter((entry) => !view.batters?.[entry.player.id]);
+  const nextOverBowlers = bowlingPlayers.filter((entry) => entry.player.id !== view.currentBowler);
+  const workflowMessage = matchFinished
+    ? 'The match is complete.'
+    : !matchStarted
+      ? 'Start the match.'
+      : canCompleteMatch
+        ? 'Both innings are over. Complete the match to publish the result.'
+        : firstInningsOver
+          ? 'The first innings is over. Start the second innings.'
+          : !inningsStarted
+            ? 'Choose the batting team and start the innings.'
+            : !battersSelected
+              ? 'Select two opening batters.'
+              : !bowlerSelected
+                ? 'Select the opening bowler.'
+                : needsBatter
+                  ? 'A wicket fell. Send in the next batter.'
+                  : needsBowler
+                    ? 'The over is complete. Choose the bowler for the next over.'
+                    : 'Scoring controls are active.';
+  const scoringKeysRef = useRef({ deliveryReady, busy, syncing: offline.syncing });
+  scoringKeysRef.current = { deliveryReady, busy, syncing: offline.syncing };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+      const { deliveryReady: ready, busy: working, syncing } = scoringKeysRef.current;
+      if (working || syncing || !ready) return;
+      const key = event.key;
+      if (/^[0-6]$/.test(key)) void submitRef.current({ runs: Number(key) });
+      else if (key.toLowerCase() === 'w') setDialog('wicket');
+      else if (key.toLowerCase() === 'u') undoRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const activeInningsSequence = activeInnings?.sequence;
+  useEffect(() => {
+    setStriker('');
+    setNonStriker('');
+    setBowler('');
+  }, [activeInningsSequence, firstInningsOver]);
   return (
     <ScorerShell matchLabel={selection?.label || matchId || 'Cricket scorer'}>
       <section id="match" className="scorer-section">
@@ -278,17 +354,7 @@ function CricketScorerClient({
             <Badge tone={deliveryReady ? 'success' : 'warning'}>
               {deliveryReady ? 'Ready to score' : 'Setup required'}
             </Badge>
-            <strong>
-              {!matchStarted
-                ? 'Start the match.'
-                : !inningsStarted
-                  ? 'Choose the batting team and start the innings.'
-                  : !battersSelected
-                    ? 'Select two opening batters.'
-                    : !bowlerSelected
-                      ? 'Select the opening bowler.'
-                      : 'Scoring controls are active.'}
-            </strong>
+            <strong>{workflowMessage}</strong>
           </div>
           <div className="scorer-player-grid">
             <label>
@@ -356,12 +422,15 @@ function CricketScorerClient({
               Start match
             </Button>
             <Button
-              disabled={!matchId || busy || !matchStarted || inningsStarted || !match}
+              disabled={!matchId || busy || !canStartInnings || !match}
               onClick={() =>
-                void submit({ batting: battingSide === 'HOME' ? 'A' : 'B' }, 'START_INNINGS')
+                void submit(
+                  { batting: effectiveBattingSide === 'HOME' ? 'A' : 'B' },
+                  'START_INNINGS',
+                )
               }
             >
-              Start innings
+              {firstInningsOver ? 'Start second innings' : 'Start innings'}
             </Button>
             <Button
               disabled={
@@ -376,10 +445,88 @@ function CricketScorerClient({
               Select batters
             </Button>
             <Button
-              disabled={!battersSelected || bowlerSelected || !bowler}
+              disabled={!inningsLive || !battersSelected || bowlerSelected || !bowler}
               onClick={() => void submit({ bowler }, 'SELECT_BOWLER')}
             >
               Select bowler
+            </Button>
+          </div>
+          {needsBatter || needsBowler ? (
+            <div className="scorer-player-grid">
+              {needsBatter ? (
+                <label>
+                  <span>Next batter</span>
+                  <select
+                    value={nextBatter}
+                    onChange={(event) => setNextBatter(event.target.value)}
+                  >
+                    <option value="">Select next batter</option>
+                    {incomingBatters.map((entry) => (
+                      <option key={entry.player.id} value={entry.player.id}>
+                        {entry.player.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {needsBowler ? (
+                <label>
+                  <span>Next over bowler</span>
+                  <select
+                    value={nextBowler}
+                    onChange={(event) => setNextBowler(event.target.value)}
+                  >
+                    <option value="">Select bowler</option>
+                    {nextOverBowlers.map((entry) => (
+                      <option key={entry.player.id} value={entry.player.id}>
+                        {entry.player.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+          {needsBatter && !incomingBatters.length ? (
+            <p className="scorer-hint">
+              No batters are left in the squad. End the innings, or add players to the team.
+            </p>
+          ) : null}
+          <div className="scorer-dialog-actions">
+            {needsBatter ? (
+              <Button
+                disabled={busy || !nextBatter}
+                onClick={() => {
+                  void submit({ batter: nextBatter }, 'RESUME_BATTER');
+                  setNextBatter('');
+                }}
+              >
+                Send in batter
+              </Button>
+            ) : null}
+            {needsBowler ? (
+              <Button
+                disabled={busy || !nextBowler}
+                onClick={() => {
+                  void submit({ bowler: nextBowler }, 'CHANGE_BOWLER');
+                  setNextBowler('');
+                }}
+              >
+                Start next over
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              disabled={busy || !inningsLive}
+              onClick={() => setDialog('endInnings')}
+            >
+              End innings
+            </Button>
+            <Button
+              disabled={busy || !canCompleteMatch}
+              onClick={() => void submit({}, 'COMPLETE_MATCH')}
+            >
+              Complete match
             </Button>
           </div>
         </Card>
@@ -582,6 +729,55 @@ function CricketScorerClient({
             }}
           >
             Caught
+          </Button>
+          <Button
+            onClick={() => {
+              setDialog(null);
+              void submit({ wicket: 'LBW' });
+            }}
+          >
+            LBW
+          </Button>
+          <Button
+            onClick={() => {
+              setDialog(null);
+              void submit({ wicket: 'STUMPED' });
+            }}
+          >
+            Stumped
+          </Button>
+          <Button
+            onClick={() => {
+              setDialog(null);
+              void submit({ wicket: 'RUN_OUT' });
+            }}
+          >
+            Run out (striker)
+          </Button>
+          <Button variant="outline" onClick={() => setDialog(null)}>
+            Cancel
+          </Button>
+        </div>
+      </AlertDialog>
+      <AlertDialog
+        open={dialog === 'endInnings'}
+        title="End this innings?"
+        onOpenChange={(open) => {
+          if (!open) setDialog(null);
+        }}
+      >
+        <p>
+          Use this when the batting side is all out or declares. The innings closes at {view.score}/
+          {view.wickets} in {view.overs} overs. Undo reverses it.
+        </p>
+        <div className="scorer-dialog-actions">
+          <Button
+            onClick={() => {
+              setDialog(null);
+              void submit({}, 'END_INNINGS');
+            }}
+          >
+            End innings
           </Button>
           <Button variant="outline" onClick={() => setDialog(null)}>
             Cancel

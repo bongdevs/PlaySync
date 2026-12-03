@@ -103,6 +103,7 @@ export function ParticipantsClient({ apiUrl }: { apiUrl: string }) {
 
   async function create(event: FormEvent<HTMLFormElement>, kind: 'team' | 'player') {
     event.preventDefault();
+    const formElement = event.currentTarget;
     if (!user?.activeOrganizationId) return;
     setBusy(true);
     setError('');
@@ -126,7 +127,7 @@ export function ParticipantsClient({ apiUrl }: { apiUrl: string }) {
         `/organizations/${user.activeOrganizationId}/${kind === 'team' ? 'teams' : 'players'}`,
         { method: 'POST', body: JSON.stringify(body) },
       );
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice(`${kind === 'team' ? 'Team' : 'Player'} created.`);
       await load();
     } catch (caught) {

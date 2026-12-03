@@ -19,6 +19,8 @@ type Fixture = {
   }>;
 };
 
+const startedStatuses = new Set(['LIVE', 'PAUSED', 'COMPLETED', 'FINAL']);
+
 export function PublicFixturesClient({ apiUrl, slug }: { apiUrl: string; slug: string }) {
   const [items, setItems] = useState<Fixture[]>();
   const [error, setError] = useState('');
@@ -73,6 +75,17 @@ export function PublicFixturesClient({ apiUrl, slug }: { apiUrl: string; slug: s
                       : 'Time to be announced'}
                     {fixture.venue ? ` · ${fixture.venue.name}` : ''} · {fixture.status}
                   </small>
+                  {startedStatuses.has(fixture.status) ? (
+                    <p>
+                      <a
+                        href={`/tournaments/${encodeURIComponent(slug)}/matches/${fixture.id}/live`}
+                      >
+                        {fixture.status === 'LIVE' || fixture.status === 'PAUSED'
+                          ? 'Watch live'
+                          : 'View scorecard'}
+                      </a>
+                    </p>
+                  ) : null}
                 </article>
               ))
             ) : (

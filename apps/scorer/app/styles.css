@@ -78,6 +78,12 @@ body {
   font-weight: 800;
 }
 
+.scorer-hint {
+  margin: 0 0 var(--ps-space-3);
+  color: #92400e;
+  font-size: 0.85rem;
+}
+
 .scorer-score-section {
   padding-top: var(--ps-space-2);
 }
@@ -2439,19 +2445,21 @@ body {
   gap: 0.25rem;
   min-height: 3.5rem;
   padding: 0.85rem 1rem;
-  border: 1px solid #334155;
+  border: 1px solid #dbe3e8;
   border-radius: 0.75rem;
-  background: #111827;
-  color: inherit;
+  background: #f8fafb;
+  color: #0b1a1a;
   text-decoration: none;
 }
 
 .match-picker__item:hover,
 .match-picker__item:focus-visible {
-  border-color: #f4c95d;
+  border-color: #0f766e;
+  background: #ffffff;
 }
 
 .match-picker__title {
+  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2459,6 +2467,6 @@ body {
 }
 
 .match-picker__meta {
-  color: #94a3b8;
+  color: #52646b;
   font-size: 0.85rem;
 }

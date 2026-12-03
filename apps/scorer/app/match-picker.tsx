@@ -93,7 +93,7 @@ export function MatchPicker({ apiUrl, webUrl }: { apiUrl: string; webUrl: string
       {state.kind === 'ready' && !state.items.length ? (
         <EmptyState
           title="No matches to score"
-          description="Ask an organizer to assign you as scorer for a scheduled match."
+          description="Matches appear here once they are scheduled in a published tournament and you can score them: as an organizer, or as the scorer assigned to the match or tournament."
           action={
             <Button variant="outline" onClick={() => void load()}>
               Refresh

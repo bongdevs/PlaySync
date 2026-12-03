@@ -149,6 +149,7 @@ export function TeamSquadClient({
 
   async function createPlayer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     if (!user?.activeOrganizationId) return;
     const form = new FormData(event.currentTarget);
     const displayName = formString(form, 'displayName');
@@ -173,7 +174,7 @@ export function TeamSquadClient({
         },
       );
       await addRosterPlayer(player.id, jerseyNumber, role);
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice(`${displayName} was created and added to ${team?.name ?? 'the squad'}.`);
       await load();
     } catch (caught) {
@@ -185,6 +186,7 @@ export function TeamSquadClient({
 
   async function addExistingPlayer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     const form = new FormData(event.currentTarget);
     const playerId = formString(form, 'playerId');
     if (!playerId) return;
@@ -193,7 +195,7 @@ export function TeamSquadClient({
     setNotice('');
     try {
       await addRosterPlayer(playerId, formString(form, 'jerseyNumber'), formString(form, 'role'));
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice('Player added to the squad.');
       await load();
     } catch (caught) {

@@ -69,6 +69,27 @@ describe('cricket event sourced engine', () => {
     expect(project(state).fallOfWickets).toHaveLength(2);
     expect(project(state).bowlers.w1?.wickets).toBe(2);
   });
+  it('keeps a partnership across overs and extras until a wicket falls', () => {
+    let state = setup();
+    for (let n = 0; n < 6; n += 1) state = delivery(state, { runs: 2 });
+    state = delivery(state, { wides: 1 });
+    state = delivery(state, { runs: 1 });
+    expect(project(state).partnership).toMatchObject({ runs: 14, balls: 7 });
+
+    state = delivery(state, { wicket: 'BOWLED' });
+    expect(project(state).partnership).toBeUndefined();
+    state = run(state, 'RESUME_BATTER', { batter: 'b3' });
+    state = delivery(state, { runs: 4 });
+    expect(project(state).partnership).toMatchObject({ runs: 4, balls: 1 });
+  });
+  it('shows the completed over until the next over starts', () => {
+    let state = setup();
+    for (let n = 0; n < 6; n += 1) state = delivery(state, { runs: n === 5 ? 4 : 0 });
+    expect(project(state).lastOver).toEqual(['0', '0', '0', '0', '0', '4']);
+    state = run(state, 'CHANGE_BOWLER', { bowler: 'w2' });
+    state = delivery(state, { runs: 2 });
+    expect(project(state).lastOver).toEqual(['2']);
+  });
   it('ends an innings at maximum legal balls and exposes run rate', () => {
     let state = setup();
     for (let n = 0; n < 12; n += 1) state = delivery(state, { runs: 1 });

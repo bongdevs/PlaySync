@@ -20,6 +20,7 @@ import { AccessGuard } from '../security/access.guard.js';
 import {
   ACTIVE_ORGANIZATION_COOKIE,
   CookieService,
+  CSRF_COOKIE,
   REFRESH_COOKIE,
 } from '../security/cookie.service.js';
 import { CryptoService } from '../security/crypto.service.js';
@@ -41,8 +42,14 @@ export class AuthController {
   ) {}
 
   @Get('csrf')
-  csrf(@Res({ passthrough: true }) response: Response) {
-    const token = this.crypto.randomToken();
+  csrf(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    // Reuse the browser's current token: the dashboard, scorer and other tabs share this cookie,
+    // so issuing a new one on every page load would invalidate the token every other tab holds.
+    const current = request.cookies?.[CSRF_COOKIE] as unknown;
+    const token =
+      typeof current === 'string' && /^[A-Za-z0-9_-]{43}$/.test(current)
+        ? current
+        : this.crypto.randomToken();
     this.cookies.setCsrf(response, token);
     return { csrfToken: token };
   }

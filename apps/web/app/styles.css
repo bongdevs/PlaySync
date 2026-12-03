@@ -2619,3 +2619,32 @@
   font-size: clamp(2.5rem, 12vw, 5rem);
   line-height: 1;
 }
+.live-result {
+  font-weight: 800;
+  color: #0f766e;
+}
+.live-scorecard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.live-scorecard th,
+.live-scorecard td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #e2e8ec;
+  text-align: right;
+}
+.live-scorecard th[scope='row'],
+.live-scorecard thead th:first-child {
+  text-align: left;
+}
+.live-scorecard thead th {
+  color: #52646b;
+  font-size: 0.75rem;
+}
+.live-commentary {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding-left: 1.2rem;
+}

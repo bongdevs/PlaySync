@@ -270,7 +270,12 @@ export class FixtureService {
     };
     await this.auth(userId, organizationId, true);
     const current = await this.requiredMatch(organizationId, tournamentId, matchId);
-    if (['LIVE', 'COMPLETED', 'FINAL'].includes(current.status))
+    // Once scoring has started only visibility may change, so an organizer can still publish a
+    // match that went live while private.
+    const visibilityOnly = Object.entries(changes).every(
+      ([key, value]) => key === 'visibility' || value === undefined,
+    );
+    if (['LIVE', 'COMPLETED', 'FINAL'].includes(current.status) && !visibilityOnly)
       throw new ConflictException({
         code: 'MATCH_LOCKED',
         message: 'Started matches cannot be rescheduled.',
