@@ -11,6 +11,24 @@ import {
   type FootballBurst,
 } from './football-graphics';
 
+/** Football puts team stats full-frame; everything else sits where cricket's does. */
+const fbSlot = (kind: Parameters<typeof slotOf>[0]) =>
+  kind === 'partnership' || kind === 'chase' ? 'center' : slotOf(kind);
+
+const SCORING = new Set(['GOAL', 'PENALTY', 'OWN_GOAL']);
+
+/** Keep the scorer tab under the bug a while after the goal caption has gone. */
+function useGoalTab(burst: FootballBurst | null) {
+  const [tab, setTab] = useState<FootballBurst | null>(null);
+  useEffect(() => {
+    if (!burst || !SCORING.has(burst.label)) return;
+    setTab(burst);
+    const timer = window.setTimeout(() => setTab(null), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [burst]);
+  return tab;
+}
+
 /** Re-render every second so the match clock ticks between snapshots. */
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -46,15 +64,19 @@ export function FootballStage({
     '--bx-accent': config.accentColor,
   } as React.CSSProperties;
 
-  const centerUp = broadcast && shown !== null && slotOf(shown) === 'center' && !leaving;
+  const centerUp = broadcast && shown !== null && fbSlot(shown) === 'center' && !leaving;
   const showBar = broadcast && config.showScorebar && !centerUp;
   const showBurst =
     burst !== null &&
     (kind === 'event-animation' || (broadcast && (config.autoEvents || burst.manual === true)));
+  const goalTab = useGoalTab(showBurst ? burst : null);
+  // Football carries a small scorebug in a top corner; left only when the studio asks for it.
+  const bugSide = config.horizontal === 'left' ? 'left' : 'right';
+  const period = burst?.label === 'HT' || burst?.label === 'FT';
 
   return (
     <main
-      className={`bx-stage fx-stage bx-stage--${config.position} bx-stage--${config.horizontal}${showBar || kind === 'scorebar' ? ' has-bar' : ''}`}
+      className={`bx-stage fx-stage fs-stage fs-stage--bug-${bugSide}`}
       data-theme={config.theme}
       style={style}
     >
@@ -62,26 +84,33 @@ export function FootballStage({
 
       {broadcast ? (
         <>
-          <div className={`bx-slot bx-slot--bar${showBar ? '' : ' is-hidden'}`}>
-            <FootballScorebar snap={snapshot} now={now} />
+          <div className={`fs-slot-bug${showBar ? '' : ' is-hidden'}`}>
+            <FootballScorebar snap={snapshot} now={now} flash={goalTab} />
           </div>
           {shown ? (
             <div
-              className={`bx-slot bx-slot--${slotOf(shown)}${leaving ? ' is-leaving' : ''}`}
+              className={`bx-slot bx-slot--${fbSlot(shown)}${leaving ? ' is-leaving' : ''}`}
               key={shown}
             >
               <FootballGraphic kind={shown} snap={snapshot} now={now} />
             </div>
           ) : null}
         </>
-      ) : kind === 'event-animation' ? null : (
-        <div className={`bx-slot bx-slot--${kind === 'scorebar' ? 'bar' : slotOf(kind)}`}>
+      ) : kind === 'event-animation' ? null : kind === 'scorebar' ? (
+        <div className="fs-slot-bug">
+          <FootballScorebar snap={snapshot} now={now} flash={showBurst ? burst : goalTab} />
+        </div>
+      ) : (
+        <div className={`bx-slot bx-slot--${fbSlot(kind)}`}>
           <FootballGraphic kind={kind} snap={snapshot} now={now} />
         </div>
       )}
 
       {showBurst && burst ? (
-        <div className="bx-slot bx-slot--burst" key={burst.id}>
+        <div
+          className={`fs-slot-event fs-slot-event--${period ? 'center' : 'side'}`}
+          key={burst.id}
+        >
           <FootballBurstView snap={snapshot} burst={burst} />
         </div>
       ) : null}

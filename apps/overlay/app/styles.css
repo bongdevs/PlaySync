@@ -2487,3 +2487,534 @@ body {
 .fx-burst .bx-burst__who {
   flex: none;
 }
+
+/* =====================================================================
+   Football broadcast package (fs-*): corner scorebug, event lower-thirds,
+   half-time / full-time strip.
+   ===================================================================== */
+.fs-slot-bug {
+  position: absolute;
+  top: var(--safe-y);
+  right: var(--safe-x);
+  font-size: 0.92em;
+  animation: fs-drop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.fs-stage--bug-left .fs-slot-bug {
+  right: auto;
+  left: var(--safe-x);
+}
+.fs-slot-bug.is-hidden {
+  animation: fs-lift 0.4s ease-in both;
+}
+.fs-stage--bug-right .bx-slot--corner {
+  justify-content: flex-start;
+}
+.fs-bug {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  filter: drop-shadow(0 0.4em 1em rgb(0 0 0 / 45%));
+}
+.fs-stage--bug-left .fs-bug {
+  align-items: flex-start;
+}
+.fs-bug__row {
+  display: flex;
+  align-items: stretch;
+  height: 2.3em;
+  overflow: hidden;
+  border-radius: 0.3em;
+  background: var(--bx-bg);
+  color: var(--bx-ink);
+}
+.fs-bug__row > .bx-tmark {
+  width: 2.3em;
+  height: 2.3em;
+  border-radius: 0;
+  font-size: 1em;
+}
+.fs-bug__team {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 4.4em;
+  padding: 0 0.7em 0 0.9em;
+}
+.fs-bug__team b {
+  font-size: 1.2em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.fs-bug__team--away {
+  justify-content: flex-end;
+  padding: 0 0.9em 0 0.7em;
+}
+.fs-bug__kit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.32em;
+  background: var(--team);
+}
+.fs-bug__team--away .fs-bug__kit {
+  right: 0;
+  left: auto;
+}
+.fs-bug__team.is-flash {
+  animation: fs-flash 0.5s ease-in-out 8 alternate;
+}
+.fs-bug__reds {
+  display: inline-flex;
+  gap: 0.12em;
+}
+.fs-bug__reds i {
+  width: 0.45em;
+  height: 0.65em;
+  border-radius: 0.08em;
+  background: #dc2626;
+}
+.fs-bug__score {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0 0.6em;
+  background: #f4f6fa;
+  color: #0b1220;
+  font-weight: 900;
+}
+.bx-stage[data-theme='light'] .fs-bug__score {
+  background: #0d1722;
+  color: #fff;
+}
+.fs-bug__score b {
+  min-width: 0.75em;
+  font-size: 1.45em;
+  text-align: center;
+  animation: fs-num 0.7s ease both;
+}
+.fs-bug__score i {
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.45;
+}
+.fs-bug__clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-width: 4.4em;
+  padding: 0 0.7em;
+  background: var(--bx-bg-2);
+  font-size: 1.12em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.fs-bug__clock.is-running::before {
+  content: '';
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: fx-pulse 1.4s ease-in-out infinite;
+}
+.fs-bug__under {
+  display: flex;
+  gap: 0.3em;
+  margin-top: 0.2em;
+}
+.fs-bug__added,
+.fs-bug__tab,
+.fs-bug__goal {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.2em 0.6em;
+  border-radius: 0.25em;
+  font-weight: 800;
+  animation: fs-tab 0.45s ease both;
+}
+.fs-bug__added {
+  background: var(--bx-accent);
+  color: #10131a;
+}
+.fs-bug__tab {
+  background: var(--bx-bg);
+  text-transform: uppercase;
+}
+.fs-bug__goal {
+  background: var(--team);
+  color: #fff;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+}
+.fs-bug__goal b {
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.fs-bug__goal span {
+  font-weight: 600;
+}
+
+/* ---- event lower-thirds ---- */
+.fs-slot-event {
+  position: absolute;
+  right: var(--safe-x);
+  bottom: calc(var(--safe-y) + 1em);
+  left: var(--safe-x);
+  z-index: 5;
+  display: flex;
+}
+.fs-slot-event--side {
+  justify-content: flex-start;
+}
+.fs-slot-event--center {
+  justify-content: center;
+}
+.fs-lt {
+  --dur: 6s;
+  display: flex;
+  align-items: stretch;
+  height: 5.2em;
+  filter: drop-shadow(0 0.5em 1.2em rgb(0 0 0 / 45%));
+  animation: fs-out 0.45s calc(var(--dur) - 0.5s) ease-in forwards;
+}
+.fs-lt__tag {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 1.1em 0 0.9em;
+  background: var(--tag, var(--team));
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%);
+  animation: fs-wipe 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.fs-lt__tag span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 1.5em;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.fs-lt__body {
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  margin-left: -0.6em;
+  padding: 0 1.4em 0 1.5em;
+  border-bottom: 0.22em solid var(--team);
+  background: var(--bx-bg);
+  color: var(--bx-ink);
+  animation: fs-slide 0.55s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.fs-lt__body .bx-photo {
+  width: 3.9em;
+  height: 3.9em;
+}
+.fs-lt__copy {
+  display: grid;
+  gap: 0.15em;
+  min-width: 14em;
+}
+.fs-lt__copy small {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--bx-muted);
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.fs-lt__copy small .bx-badge {
+  font-size: 0.8em;
+}
+.fs-lt__copy strong {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: 1.6em;
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.fs-lt__copy strong em {
+  color: var(--bx-accent);
+  font-style: normal;
+}
+.fs-lt__copy > span {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  color: var(--bx-muted);
+  font-weight: 600;
+  white-space: pre;
+}
+.fs-lt__min {
+  color: var(--bx-accent);
+  font-style: normal;
+  font-weight: 800;
+}
+.fs-io {
+  padding: 0.1em 0.4em;
+  border-radius: 0.2em;
+  color: #fff;
+  font-size: 0.6em;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fs-lt__copy > span .fs-io {
+  font-size: 0.8em;
+}
+.fs-io--in {
+  background: #16a34a;
+}
+.fs-io--out {
+  background: #dc2626;
+}
+.fs-lt__score {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-left: 0.6em;
+  padding: 0.4em 0.8em;
+  border-radius: 0.3em;
+  background: var(--bx-bg-2);
+  font-weight: 800;
+}
+.fs-lt__score strong {
+  font-size: 1.5em;
+  font-weight: 900;
+}
+.fs-lt--goal,
+.fs-lt--penalty,
+.fs-lt--own_goal {
+  height: 6em;
+}
+.fs-lt--goal .fs-lt__tag span,
+.fs-lt--penalty .fs-lt__tag span,
+.fs-lt--own_goal .fs-lt__tag span {
+  font-size: 2.4em;
+}
+.fs-lt--goal .fs-lt__tag::after,
+.fs-lt--penalty .fs-lt__tag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 45%) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: fs-sheen 1.1s 0.5s ease-in-out 2;
+}
+.fs-lt--yellow {
+  --tag: #f5c518;
+}
+.fs-lt--yellow .fs-lt__tag {
+  color: #111;
+  text-shadow: none;
+}
+.fs-lt--red {
+  --tag: #d1202f;
+}
+.fs-lt--sub {
+  --tag: #16a34a;
+}
+.fs-lt--miss {
+  --tag: #475569;
+}
+
+/* ---- half-time / full-time strip ---- */
+.fs-ft {
+  --dur: 8s;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 52em);
+  filter: drop-shadow(0 0.5em 1.2em rgb(0 0 0 / 45%));
+  animation:
+    fs-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    fs-out 0.45s calc(var(--dur) - 0.5s) ease-in forwards;
+}
+.fs-ft__label {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.35em 1.4em;
+  border-radius: 0.3em 0.3em 0 0;
+  background: var(--bx-accent);
+  color: #10131a;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.fs-ft__label small {
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  opacity: 0.8;
+}
+.fs-ft__box {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0.35em;
+}
+.fs-ft__row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 3.6em;
+  background: var(--bx-bg);
+  color: var(--bx-ink);
+}
+.fs-ft__team {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  height: 100%;
+  padding: 0 1.2em;
+  border-left: 0.3em solid var(--team);
+  font-size: 1.3em;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.fs-ft__team--away {
+  justify-content: flex-end;
+  border-right: 0.3em solid var(--team);
+  border-left: 0;
+}
+.fs-ft__score {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  height: 100%;
+  padding: 0 0.9em;
+  background: #f4f6fa;
+  color: #0b1220;
+  font-size: 2.2em;
+  font-weight: 900;
+}
+.fs-ft__score i {
+  font-style: normal;
+  opacity: 0.45;
+}
+.fs-ft__scorers {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 1.5em;
+  padding: 0.45em 1.4em;
+  background: var(--bx-bg-2);
+  color: var(--bx-muted);
+  font-size: 0.9em;
+}
+.fs-ft__scorers em {
+  color: var(--bx-accent);
+  font-style: normal;
+  font-weight: 800;
+}
+.fs-ft__scorers span:last-child {
+  text-align: right;
+}
+
+@keyframes fs-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-1em);
+  }
+}
+@keyframes fs-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-1em);
+  }
+}
+@keyframes fs-flash {
+  to {
+    background: var(--team);
+  }
+}
+@keyframes fs-num {
+  0% {
+    transform: scale(1.7);
+    color: var(--bx-accent);
+  }
+}
+@keyframes fs-tab {
+  from {
+    opacity: 0;
+    transform: translateY(-0.6em);
+  }
+}
+@keyframes fs-wipe {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+}
+@keyframes fs-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-2em);
+  }
+}
+@keyframes fs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.5em);
+  }
+}
+@keyframes fs-out {
+  to {
+    opacity: 0;
+    transform: translateY(1em);
+  }
+}
+@keyframes fs-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- football stats: bars grow out from the centre line ---- */
+.fx-stats {
+  gap: 0.75em;
+  min-width: 46em;
+  padding: 0.8em 1.6em 1.1em;
+}
+.fx-stat {
+  grid-template-columns: 3.2em 1fr 3.2em;
+}
+.fx-stat__mid {
+  gap: 0.35em;
+}
+.fx-stat__bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3em;
+  height: 0.55em;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+.fx-stat__bars span {
+  display: flex;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bx-bg-3);
+}
+.fx-stat__bars span:first-child {
+  justify-content: flex-end;
+}
+.fx-stat__bars i {
+  border-radius: 999px;
+}
+.fx-stat__bars i:last-child {
+  margin-left: 0;
+}
+.fs-lt--yellow .fx-cardchip {
+  box-shadow: 0 0 0 0.08em #111;
+}

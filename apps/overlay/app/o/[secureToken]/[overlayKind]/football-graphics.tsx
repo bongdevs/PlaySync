@@ -6,7 +6,6 @@ import type {
   OverlayRealtimeEvent,
   OverlayTeam,
 } from '@playsync/overlay-sdk';
-import type { ReactNode } from 'react';
 import {
   Badge,
   findPlayer,
@@ -15,9 +14,7 @@ import {
   PanelFoot,
   PanelHead,
   Photo,
-  SponsorMark,
   SponsorPanel,
-  sponsorList,
   teamOfPlayer,
   teamStyle,
   TournamentMark,
@@ -222,82 +219,104 @@ const SHOWN = new Set([
   'RECORD_SHOOTOUT_ATTEMPT',
 ]);
 
-/* ------------------------------------------------------------------ scorebar */
+/* ------------------------------------------------------------------ scorebug */
 
-export function FootballScorebar({ snap, now }: { snap: Snap; now: number }) {
+const teamCode = (team: OverlayTeam | undefined, fallback: string) =>
+  (team?.shortName ?? team?.name ?? fallback).slice(0, 4).toUpperCase();
+
+const isScoring = (label: FootballBurst['label'] | undefined) =>
+  label === 'GOAL' || label === 'PENALTY' || label === 'OWN_GOAL';
+
+function Reds({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="fs-bug__reds">
+      {Array.from({ length: count }, (_, i) => (
+        <i key={i} />
+      ))}
+    </span>
+  );
+}
+
+/** Compact corner scorebug, the way league broadcasts carry the score. */
+export function FootballScorebar({
+  snap,
+  now,
+  flash,
+}: {
+  snap: Snap;
+  now: number;
+  /** A goal that has just gone in: that side flashes and a scorer tab drops under the bug. */
+  flash?: FootballBurst | null;
+}) {
   const fb = footballOf(snap)!;
   const home = teamBySide(snap, 'HOME');
   const away = teamBySide(snap, 'AWAY');
   const running = RUNNING.has(fb.phase);
-  const showSponsor = snap.configuration.sponsorOnScorebar && sponsorList(snap).length > 0;
   const shootout = fb.shootout.HOME.attempts + fb.shootout.AWAY.attempts > 0;
-  const homeScorers = scorerLines(snap, fb, 'HOME');
-  const awayScorers = scorerLines(snap, fb, 'AWAY');
-  const line = (rows: typeof homeScorers) =>
-    rows.map((row) => `${row.name} ${row.minutes}`).join(' · ');
+  const goal = flash && isScoring(flash.label) ? flash : null;
+  const recorded = goal ? fb.timeline.find((entry) => entry.sequence === goal.sequence) : undefined;
+  const goalMinute = recorded ? minuteText(fb, recorded.minute, recorded.phase) : goal?.minute;
+  const tag = goal?.label === 'OWN_GOAL' ? ' (OG)' : goal?.label === 'PENALTY' ? ' (P)' : '';
   return (
-    <section className="bx-bar fx-bar" aria-label="Live score">
-      <div className="bx-bar__main">
+    <section className="fs-bug" aria-label="Live score">
+      <div className="fs-bug__row">
         <TournamentMark snap={snap} />
-        <div className="fx-bar__team" style={teamStyle(home)}>
-          <Badge team={home} size="sm" />
-          <strong>{home?.shortName ?? 'HOME'}</strong>
-          {redCards(fb, 'HOME') ? (
-            <span className="fx-reds">
-              {Array.from({ length: redCards(fb, 'HOME') }, (_, i) => (
-                <CardChip red key={i} />
-              ))}
-            </span>
-          ) : null}
-        </div>
-        <div className="fx-bar__score">
-          <b style={teamStyle(home)}>{fb.home}</b>
-          <b style={teamStyle(away)}>{fb.away}</b>
-        </div>
-        <div className="fx-bar__team fx-bar__team--away" style={teamStyle(away)}>
-          {redCards(fb, 'AWAY') ? (
-            <span className="fx-reds">
-              {Array.from({ length: redCards(fb, 'AWAY') }, (_, i) => (
-                <CardChip red key={i} />
-              ))}
-            </span>
-          ) : null}
-          <strong>{away?.shortName ?? 'AWAY'}</strong>
-          <Badge team={away} size="sm" />
-        </div>
-        <div className={running ? 'fx-bar__clock is-running' : 'fx-bar__clock'}>
-          <strong>{clockText(snap, now)}</strong>
-          {running && (fb.addedTime ?? 0) > 0 ? <em>+{fb.addedTime}</em> : null}
-        </div>
-        {showSponsor ? (
-          <div className="bx-bar__spon">
-            <SponsorMark snap={snap} compact />
-          </div>
-        ) : null}
-      </div>
-      <div className="bx-bar__strip fx-bar__strip">
-        <span className="fx-strip__side">
-          {homeScorers.length ? (
-            <>
-              <Ball /> {line(homeScorers)}
-            </>
-          ) : null}
+        <span
+          className={goal?.side === 'HOME' ? 'fs-bug__team is-flash' : 'fs-bug__team'}
+          style={teamStyle(home)}
+        >
+          <i className="fs-bug__kit" />
+          <b>{teamCode(home, 'HOME')}</b>
+          <Reds count={redCards(fb, 'HOME')} />
         </span>
-        <span className="fx-strip__mid">
-          {shootout
-            ? `Pens ${fb.shootout.HOME.scored}-${fb.shootout.AWAY.scored}`
-            : fb.result
-              ? resultLine(snap, fb)
-              : phaseLabel(fb.phase)}
+        <span className="fs-bug__score">
+          <b key={`h${fb.home}`}>{fb.home}</b>
+          <i>-</i>
+          <b key={`a${fb.away}`}>{fb.away}</b>
         </span>
-        <span className="fx-strip__side fx-strip__side--away">
-          {awayScorers.length ? (
-            <>
-              {line(awayScorers)} <Ball />
-            </>
-          ) : null}
+        <span
+          className={
+            goal?.side === 'AWAY'
+              ? 'fs-bug__team fs-bug__team--away is-flash'
+              : 'fs-bug__team fs-bug__team--away'
+          }
+          style={teamStyle(away)}
+        >
+          <Reds count={redCards(fb, 'AWAY')} />
+          <b>{teamCode(away, 'AWAY')}</b>
+          <i className="fs-bug__kit" />
+        </span>
+        <span className={running ? 'fs-bug__clock is-running' : 'fs-bug__clock'}>
+          {clockText(snap, now)}
         </span>
       </div>
+      {goal || shootout || (running && (fb.addedTime ?? 0) > 0) ? (
+        <div className="fs-bug__under">
+          {goal ? (
+            <span
+              className="fs-bug__goal"
+              style={teamStyle(teamBySide(snap, goal.side))}
+              key={goal.id}
+            >
+              <Ball />
+              <b>Goal</b>
+              <span>
+                {surname(snap, goal.playerId)} {goalMinute}
+                {tag}
+              </span>
+            </span>
+          ) : null}
+          {shootout ? (
+            <span className="fs-bug__tab">
+              Pens {fb.shootout.HOME.scored}-{fb.shootout.AWAY.scored}
+            </span>
+          ) : null}
+          {running && (fb.addedTime ?? 0) > 0 ? (
+            <span className="fs-bug__added">+{fb.addedTime}</span>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -480,8 +499,12 @@ function StatBars({ snap }: { snap: Snap }) {
             <div className="fx-stat__mid">
               <small>{label}</small>
               <div className="fx-stat__bars">
-                <i style={{ ...teamStyle(home), width: `${(a / total) * 100}%` }} />
-                <i style={{ ...teamStyle(away), width: `${(b / total) * 100}%` }} />
+                <span>
+                  <i style={{ ...teamStyle(home), width: `${(a / total) * 100}%` }} />
+                </span>
+                <span>
+                  <i style={{ ...teamStyle(away), width: `${(b / total) * 100}%` }} />
+                </span>
               </div>
             </div>
             <b>{b}</b>
@@ -961,8 +984,8 @@ export function footballCue(cueId: string, eventType: string, snap: Snap): Footb
 }
 
 const burstWords: Record<FootballBurst['label'], string> = {
-  GOAL: 'Goal!',
-  PENALTY: 'Goal!',
+  GOAL: 'Goal',
+  PENALTY: 'Goal',
   OWN_GOAL: 'Own goal',
   MISS: 'Missed',
   YELLOW: 'Yellow card',
@@ -972,11 +995,65 @@ const burstWords: Record<FootballBurst['label'], string> = {
   FT: 'Full-time',
 };
 
+/** How long each moment stays on air, in ms (the stage clears it after this). */
+export function footballBurstMs(label: FootballBurst['label']) {
+  return isScoring(label) || label === 'FT' || label === 'HT' ? 8_000 : 6_000;
+}
+
+function PeriodStrip({ snap, burst }: { snap: Snap; burst: FootballBurst }) {
+  const fb = footballOf(snap)!;
+  const home = teamBySide(snap, 'HOME');
+  const away = teamBySide(snap, 'AWAY');
+  const lines = (side: FSide) =>
+    scorerLines(snap, fb, side)
+      .map((row) => `${row.name} ${row.minutes}`)
+      .join(' · ');
+  const shootout = fb.shootout.HOME.attempts + fb.shootout.AWAY.attempts > 0;
+  const label = burst.label === 'HT' ? 'Half-time' : fb.result ? resultLine(snap, fb) : 'Full-time';
+  return (
+    <section
+      className="fs-ft"
+      style={{ '--dur': `${footballBurstMs(burst.label)}ms` } as React.CSSProperties}
+    >
+      <div className="fs-ft__label">
+        {burst.label === 'HT' ? 'Half-time' : 'Full-time'}
+        {burst.label === 'FT' && fb.result ? <small>{label}</small> : null}
+      </div>
+      <div className="fs-ft__box">
+        <div className="fs-ft__row">
+          <span className="fs-ft__team" style={teamStyle(home)}>
+            <Badge team={home} size="sm" />
+            <b>{home?.name ?? 'Home'}</b>
+          </span>
+          <span className="fs-ft__score">
+            {fb.home}
+            <i>-</i>
+            {fb.away}
+          </span>
+          <span className="fs-ft__team fs-ft__team--away" style={teamStyle(away)}>
+            <b>{away?.name ?? 'Away'}</b>
+            <Badge team={away} size="sm" />
+          </span>
+        </div>
+        {lines('HOME') || lines('AWAY') || shootout ? (
+          <div className="fs-ft__scorers">
+            <span>{lines('HOME')}</span>
+            <em>{shootout ? `Pens ${fb.shootout.HOME.scored}-${fb.shootout.AWAY.scored}` : ''}</em>
+            <span>{lines('AWAY')}</span>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Goal, card and substitution captions: a lower-third in the team's colours. */
 export function FootballBurstView({ snap, burst }: { snap: Snap; burst: FootballBurst }) {
+  if (burst.label === 'HT' || burst.label === 'FT')
+    return <PeriodStrip snap={snap} burst={burst} />;
   const fb = footballOf(snap)!;
   const team = teamBySide(snap, burst.side);
-  const player = findPlayer(snap, burst.playerId);
-  const scoring = burst.label === 'GOAL' || burst.label === 'PENALTY' || burst.label === 'OWN_GOAL';
+  const scoring = isScoring(burst.label);
   // The snapshot can lag the goal by a moment: count it in until it arrives.
   const counted =
     burst.sequence === undefined || fb.timeline.some((entry) => entry.sequence >= burst.sequence!);
@@ -985,73 +1062,81 @@ export function FootballBurstView({ snap, burst }: { snap: Snap; burst: Football
   const awayScore = fb.away + (bump && burst.side === 'AWAY' ? 1 : 0);
   // Once the snapshot has the event, use its recorded minute (the scorer's clock).
   const recorded = fb.timeline.find((entry) => entry.sequence === burst.sequence);
-  if (recorded) burst = { ...burst, minute: minuteText(fb, recorded.minute, recorded.phase) };
-  const goal = scoring ? recorded : undefined;
-  const assist = str(goal?.payload?.assistPlayerId);
+  const minute = recorded ? minuteText(fb, recorded.minute, recorded.phase) : burst.minute;
+  const assist = scoring ? str(recorded?.payload?.assistPlayerId) : undefined;
   const home = teamBySide(snap, 'HOME');
   const away = teamBySide(snap, 'AWAY');
-  const period = burst.label === 'HT' || burst.label === 'FT';
-
-  let detail: ReactNode = burst.detail ?? '';
-  if (scoring)
-    detail = [
-      burst.minute,
-      burst.label === 'PENALTY' ? 'Penalty' : burst.label === 'OWN_GOAL' ? 'Own goal' : '',
-      assist ? `Assist ${name(snap, assist)}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  else if (burst.label === 'SUB')
-    detail = `${burst.minute ?? ''} · Off ${name(snap, burst.playerId)}`;
-  else if (burst.minute) detail = [burst.minute, burst.detail].filter(Boolean).join(' · ');
-
-  const shown = burst.label === 'SUB' ? findPlayer(snap, burst.relatedPlayerId) : player;
+  const sub = burst.label === 'SUB';
+  const shown = findPlayer(snap, sub ? burst.relatedPlayerId : burst.playerId);
+  // An own goal counts for the other side, but the caption belongs to the player's own team.
   const shownTeam = burst.label === 'OWN_GOAL' ? teamOfPlayer(snap, burst.playerId) : team;
+
+  const detail = sub
+    ? null
+    : [
+        minute,
+        burst.label === 'PENALTY'
+          ? 'Penalty'
+          : burst.label === 'OWN_GOAL'
+            ? 'Own goal'
+            : burst.label === 'MISS'
+              ? 'Penalty missed'
+              : burst.detail,
+        assist ? `Assist ${name(snap, assist)}` : '',
+      ]
+        .filter(Boolean)
+        .join('  ·  ');
 
   return (
     <section
-      className={`bx-burst fx-burst fx-burst--${burst.label.toLowerCase()}`}
-      style={teamStyle(team ?? home)}
+      className={`fs-lt fs-lt--${burst.label.toLowerCase()}`}
+      style={
+        {
+          ...teamStyle(shownTeam ?? team ?? home),
+          '--dur': `${footballBurstMs(burst.label)}ms`,
+        } as React.CSSProperties
+      }
       key={burst.id}
     >
-      <div className="bx-burst__wipe" />
-      <div className="bx-burst__body">
-        <span className="bx-burst__title">
-          {scoring ? <small className="bx-burst__kicker">{team?.name ?? 'Goal'}</small> : null}
-          <strong className="bx-burst__label">
-            {burst.label === 'YELLOW' || burst.label === 'RED' ? (
-              <CardChip red={burst.label === 'RED'} />
-            ) : null}
-            {burstWords[burst.label]}
-          </strong>
+      <div className="fs-lt__tag">
+        <span>
+          {scoring ? <Ball /> : null}
+          {burst.label === 'YELLOW' || burst.label === 'RED' ? (
+            <CardChip red={burst.label === 'RED'} />
+          ) : null}
+          {sub ? <i className="fx-sub" aria-hidden /> : null}
+          {burstWords[burst.label]}
         </span>
-        {period ? (
-          <span className="fx-burst__score">
-            <Badge team={home} size="sm" />
-            <b>{home?.shortName}</b>
-            <strong>{`${fb.home} - ${fb.away}`}</strong>
-            <b>{away?.shortName}</b>
-            <Badge team={away} size="sm" />
-          </span>
-        ) : (
-          <span className="bx-burst__who">
-            <Photo player={shown} team={shownTeam} />
+      </div>
+      <div className="fs-lt__body">
+        <Photo player={shown} team={shownTeam} />
+        <div className="fs-lt__copy">
+          <small>
+            <Badge team={shownTeam} size="sm" />
+            {shownTeam?.name ?? ''}
+          </small>
+          <strong>
+            {sub ? <i className="fs-io fs-io--in">In</i> : null}
+            {shown?.shirtNumber ? <em>{shown.shirtNumber}</em> : null}
+            {shown?.name ?? team?.name ?? ''}
+          </strong>
+          {sub ? (
             <span>
-              <b>
-                {shown?.shirtNumber ? `${shown.shirtNumber} · ` : ''}
-                {shown?.name ?? team?.name ?? ''}
-              </b>
-              <small>{detail}</small>
+              <i className="fs-io fs-io--out">Out</i>
+              {name(snap, burst.playerId)}
+              {minute ? <em className="fs-lt__min">{minute}</em> : null}
             </span>
-            {scoring ? (
-              <span className="fx-burst__mini">
-                <b>{home?.shortName}</b>
-                <strong>{`${homeScore} - ${awayScore}`}</strong>
-                <b>{away?.shortName}</b>
-              </span>
-            ) : null}
-          </span>
-        )}
+          ) : (
+            <span>{detail}</span>
+          )}
+        </div>
+        {scoring ? (
+          <div className="fs-lt__score">
+            <b>{teamCode(home, 'HOME')}</b>
+            <strong>{`${homeScore} - ${awayScore}`}</strong>
+            <b>{teamCode(away, 'AWAY')}</b>
+          </div>
+        ) : null}
       </div>
     </section>
   );

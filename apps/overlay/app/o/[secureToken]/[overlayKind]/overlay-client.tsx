@@ -10,7 +10,12 @@ import { io, type Socket } from 'socket.io-client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { burstFor, type BurstInfo } from './cricket-graphics';
 import { CricketStage } from './cricket-stage';
-import { footballBurstFor, footballCue, type FootballBurst } from './football-graphics';
+import {
+  footballBurstFor,
+  footballBurstMs,
+  footballCue,
+  type FootballBurst,
+} from './football-graphics';
 import { FootballStage } from './football-stage';
 
 type Status = 'connecting' | 'live' | 'disconnected' | 'unavailable';
@@ -40,8 +45,7 @@ export function OverlayClient({
   }, [burst]);
   useEffect(() => {
     if (!fbBurst) return;
-    const long = ['GOAL', 'PENALTY', 'OWN_GOAL', 'FT'].includes(fbBurst.label);
-    const timer = window.setTimeout(() => setFbBurst(null), long ? 6_000 : 4_200);
+    const timer = window.setTimeout(() => setFbBurst(null), footballBurstMs(fbBurst.label));
     return () => window.clearTimeout(timer);
   }, [fbBurst]);
   const preview =
